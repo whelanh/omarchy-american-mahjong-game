@@ -80,6 +80,19 @@
   #fullcard-body .row .tiles { flex-wrap: nowrap; flex: none; }
   #fullcard-body .val { width: 34px; text-align: right; color: var(--accent); }
   #fullcard-body .row .note { font-size: 11px; }
+  #loader { z-index: 60; background: color-mix(in srgb, var(--background) 85%, transparent); }
+  #loader > div { pointer-events: auto; text-align: left; width: min(900px, 92vw); max-height: 92vh; overflow: auto; }
+  #loader h1 { font-size: 30px; margin-bottom: 4px; }
+  #loader-text { width: 100%; box-sizing: border-box; height: 38vh; margin: 8px 0; padding: 10px; border-radius: 8px; resize: vertical;
+    font: 13px/1.45 ui-monospace, "JetBrainsMono Nerd Font", monospace; color: var(--foreground);
+    background: color-mix(in srgb, var(--background) 80%, var(--foreground)); border: 1px solid color-mix(in srgb, var(--foreground) 25%, transparent); }
+  #loader-msg { min-height: 1.4em; font-size: 14px; }
+  #loader-msg.good { color: var(--green); }
+  #loader-msg.warn { color: var(--yellow); }
+  #loader .buttons { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+  #loader details { margin-top: 10px; font-size: 13px; line-height: 1.5; }
+  #loader summary { cursor: pointer; color: var(--accent); }
+  #loader code { color: var(--accent); }
   #scorecard { z-index: 45; }
   #scorecard h1 { font-size: 36px; margin-bottom: 6px; }
   #scorecard .tiles { justify-content: center; margin: 12px 0; }
@@ -1538,6 +1551,7 @@ C 75  NN 33a 66a 99a 33b 66b 99b           ; two suits
   <p>You play against three bots. The <span class="key">Coach</span> plays at full strength and explains every move.</p>
   <div class="levels" id="level-buttons"></div>
   <p class="dim">Bots: <span class="key">1</span> Easy · <span class="key">2</span> Normal · <span class="key">3</span> Hard</p>
+  <p id="title-card" class="dim"></p>
   <p id="title-start"><span class="key">Space</span> to start</p>
   <p class="dim">? for all controls</p>
 </div></div>
@@ -1577,8 +1591,36 @@ C 75  NN 33a 66a 99a 33b 66b 99b           ; two suits
 
 <div id="fullcard" class="screen"><div>
   <h1>THE CARD</h1>
+  <p id="fullcard-name"></p>
   <p class="dim">X may be exposed, C must stay concealed. a, b, c are any three different suits; shown here in Bams, Craks and Dots. Press <span class="key">K</span> to close.</p>
   <div id="fullcard-body"></div>
+</div></div>
+
+<div id="loader" class="screen"><div>
+  <h1>YOUR CARD</h1>
+  <p class="dim">Paste a card below or open a card file, then press <b>Use this card</b>. Changing the card starts a new match. Your card is kept in this browser on this computer and is never sent anywhere.</p>
+  <textarea id="loader-text" spellcheck="false" autocomplete="off"></textarea>
+  <p id="loader-msg"></p>
+  <div class="buttons">
+    <button class="ui primary" id="loader-use">Use this card</button>
+    <button class="ui" id="loader-open">Open a file…</button>
+    <button class="ui" id="loader-save">Save as a file</button>
+    <button class="ui" id="loader-builtin">Put back the built-in card</button>
+    <button class="ui" id="loader-cancel">Cancel · Esc</button>
+  </div>
+  <input type="file" id="loader-file" accept=".card,.txt,text/plain" hidden>
+  <details>
+    <summary>How to write a card</summary>
+    <p>One hand per line: <code>X</code> (may be exposed) or <code>C</code> (concealed), the hand's value, its groups, any options, then <code>;</code> and a note for the player. For example:<br>
+      <code>X 25  FF 2222a 44b 66c 8888a ; three suits</code><br>
+      <code>X 30  11a 222a 3333a 444a 55a  shift ; any five in a run</code></p>
+    <p>Tiles: <code>1</code>–<code>9</code> numbers · <code>0</code> Soap (White Dragon) · <code>D</code> the dragon of the group's suit (Craks Red, Bams Green, Dots Soap) · <code>F</code> Flower · <code>N E W S</code> winds.
+      A run of one tile is one group: <code>2222a</code> is a kong of 2s, <code>FF</code> a pair of Flowers, and <code>2027a</code> four singles.</p>
+    <p>Suit letters <code>a</code>, <code>b</code>, <code>c</code> are three different suits of the player's choosing; the same letter means the same suit. Numbers and <code>D</code> need one.</p>
+    <p>Options: <code>shift</code> lets all the numbers move up or down together ("any run", "any like number"); <code>shift2</code> moves them in steps of two, keeping odds odd.</p>
+    <p><code>[Name]</code> starts a section. Lines starting with <code>#</code> are comments; the first one names the card. Every hand must have 14 tiles. Jokers fill groups of three or more, never singles or pairs.</p>
+    <p class="dim">The National Mah Jongg League's card is copyrighted, so this game ships its own. If you own a League card, you can type its hands in for your own play: the copy stays in this browser.</p>
+  </details>
 </div></div>
 
 <div id="scorecard" class="screen"><div>
@@ -1811,7 +1853,13 @@ let _helpFrom = 'title';
 // draws the table, takes the player's moves, and paces the bots.
 // =============================================================================
 const E = globalThis.MahjongEngine, G = globalThis.MahjongGame, Bot = globalThis.MahjongBot, Coach = globalThis.MahjongCoach;
-const CARD = E.parseCard($('card-text').textContent);
+// The card: the built-in one, or one the player loaded (kept in this browser).
+const BUILTIN_CARD = $('card-text').textContent.trim();
+const cardName = text => { const m = text.match(/^\s*#\s*(.+)$/m); return m ? m[1].split(':')[0].trim().slice(0, 60) : 'Your own card'; };
+const cardKey = text => { let h = 2166136261; for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
+let cardText = BUILTIN_CARD, CARD = null;
+try { const t = saved.get('card', null); if (t) { CARD = E.parseCard(t); cardText = t; } } catch { CARD = null; }
+if (!CARD) { CARD = E.parseCard(BUILTIN_CARD); cardText = BUILTIN_CARD; }
 const JOKER = E.JOKER;
 const HUMAN = 0;
 const NAMES = ['You', 'Rosa', 'Mina', 'Ida'];
@@ -2267,6 +2315,7 @@ function build() {
     document.body.append(el);
     labels[seat] = el;
   }
+  wireLoader();
   renderLevelButtons();
   renderFullCard();
   $('game-count').textContent = GAMES_PER_MATCH;
@@ -2295,12 +2344,12 @@ function applyLevel() {
 }
 function saveGame() {
   if (FIXED_SEED) return;
-  saved.set('state', { v: 1, match, game: game.state });
+  saved.set('state', { v: 1, card: cardKey(cardText), match, game: game.state });
 }
 function restore() {
   const data = saved.get('state', null);
   try {
-    if (!data || data.v !== 1 || !data.game || data.game.hands.length !== 4) return false;
+    if (!data || data.v !== 1 || data.card !== cardKey(cardText) || !data.game || data.game.hands.length !== 4) return false;
     const g = new G.Game(CARD, data.game);
     if (g.tileTotal() !== 152) return false;
     match = data.match;
@@ -2326,7 +2375,6 @@ function reset() {
   sync(true);
   $('scorecard').classList.remove('show');
   if (game.phase === 'over') showScorecard();
-  saveGame();
   refreshAll();
 }
 
@@ -2823,7 +2871,10 @@ function renderLevelButtons() {
     el.addEventListener('click', event => { event.stopPropagation(); setLevel(key); });
     box.append(el);
   }
-  const resume = !FIXED_SEED && saved.get('state', null);
+  $('title-card').innerHTML = `Card: ${escapeHtml(cardName(cardText))} (${CARD.hands.length} hands) · <span class="key">L</span> to change <button class="ui" id="title-card-button">Change card</button>`;
+  $('title-card-button').addEventListener('click', event => { event.stopPropagation(); openLoader(); });
+  const data = saved.get('state', null);
+  const resume = !FIXED_SEED && data && data.card === cardKey(cardText);
   $('title-start').innerHTML = resume
     ? '<span class="key">Space</span> to carry on your match · <span class="key">N</span> for a new match'
     : '<span class="key">Space</span> to start a match of four games';
@@ -2835,6 +2886,8 @@ function setLevel(key) {
   sound(600, 0.05, 'triangle', 700, 0.06);
 }
 function screenInput(code) {
+  if ($('loader').classList.contains('show')) return true;
+  if (code === 'KeyL' && state === 'title') { openLoader(); return true; }
   const levelKey = { Digit1: 'easy', Digit2: 'normal', Digit3: 'hard' }[code];
   if (levelKey) { setLevel(levelKey); return true; }
   if (code === 'KeyN' && state === 'title') { forceNew = true; startRound(); return true; }
@@ -2850,6 +2903,72 @@ function renderFullCard() {
     html += `<div class="row"><span class="val">${h.value}${h.concealed ? 'C' : 'X'}</span><span class="tiles">${tiles}</span><span class="note dim">${escapeHtml(h.note || '')}${h.shift ? ' (any numbers in this pattern)' : ''}</span></div>`;
   }
   $('fullcard-body').innerHTML = `${html}</div>`;
+  $('fullcard-name').textContent = `${cardName(cardText)} · ${CARD.hands.length} hands`;
+}
+
+// ------------------------------------------------------------ card loader
+let loaderCard = null;
+function openLoader() {
+  $('loader-text').value = cardText;
+  checkLoader();
+  $('loader').classList.add('show');
+  $('loader-text').focus();
+}
+function closeLoader() { $('loader').classList.remove('show'); }
+function checkLoader() {
+  const text = $('loader-text').value, msg = $('loader-msg');
+  try {
+    loaderCard = E.parseCard(text);
+    msg.className = 'good';
+    msg.textContent = `${cardName(text)}: ${loaderCard.hands.length} hands, ready to use.`;
+  } catch (error) {
+    loaderCard = null;
+    msg.className = 'warn';
+    msg.textContent = error.message.replace(/^card line/, 'Line');
+  }
+  $('loader-use').disabled = !loaderCard;
+}
+function useLoaderCard() {
+  if (!loaderCard) return;
+  const text = $('loader-text').value.trim();
+  CARD = loaderCard;
+  cardText = text;
+  if (text === BUILTIN_CARD) saved.remove('card'); else saved.set('card', text);
+  saved.remove('state');
+  renderFullCard();
+  forceNew = true;
+  reset();
+  renderLevelButtons();
+  closeLoader();
+  sound(523, 0.1, 'triangle', 784, 0.1);
+}
+function wireLoader() {
+  const area = $('loader-text');
+  // While the loader is open no key reaches the game (typing still types),
+  // and Esc closes the loader rather than leaving the game.
+  document.addEventListener('keydown', event => {
+    if (!$('loader').classList.contains('show')) return;
+    event.stopPropagation();
+    if (event.key === 'Escape') { event.preventDefault(); closeLoader(); }
+  }, true);
+  area.addEventListener('input', checkLoader);
+  $('loader-use').addEventListener('click', useLoaderCard);
+  $('loader-cancel').addEventListener('click', closeLoader);
+  $('loader-builtin').addEventListener('click', () => { area.value = BUILTIN_CARD; checkLoader(); });
+  $('loader-open').addEventListener('click', () => $('loader-file').click());
+  $('loader-file').addEventListener('change', () => {
+    const file = $('loader-file').files[0];
+    if (!file) return;
+    file.text().then(text => { area.value = text; checkLoader(); }, () => { $('loader-msg').textContent = 'That file could not be read.'; });
+    $('loader-file').value = '';
+  });
+  $('loader-save').addEventListener('click', () => {
+    const name = cardName(area.value).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'card';
+    const url = URL.createObjectURL(new Blob([`${area.value.trim()}\n`], { type: 'text/plain' }));
+    const a = Object.assign(document.createElement('a'), { href: url, download: `${name}.card` });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
 }
 
 function showScorecard() {

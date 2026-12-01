@@ -4,13 +4,21 @@ An original American-style Mahjong game for Omarchy Game Vibes (and any modern b
 
 ![The table](screenshot-dark.png)
 
+## Play in your browser
+
+No Omarchy install needed. Play the hosted version at:
+
+**https://whelanh.github.io/omarchy-american-mahjong-game/**
+
+The browser version follows your OS or browser light/dark preference. It needs WebGL and a physical keyboard (the mouse works for choosing tiles and pressing buttons).
+
 ## Install for Omarchy
 
 ```bash
 omarchy games vibes install https://github.com/whelanh/omarchy-american-mahjong-game.git
 ```
 
-Or open the Game Vibes menu, choose **Install > Gaming > Game Vibes**, and paste the URL. The game installs as `american-mahjong`. It also runs in any modern browser with WebGL: open `index.html`.
+Or open the Game Vibes menu, choose **Install > Gaming > Game Vibes**, and paste the URL. The game installs as `american-mahjong`.
 
 ## Playing
 
@@ -23,9 +31,14 @@ A match is four games; the deal passes to the right each game, and your points c
 - `C`, or `3` `4` `5`: call the discard for a pung, kong or quint · `O`: Mahjong
 - `J`: swap a tile from your hand for a Joker in any exposure
 - `K`: the whole card · `H`: Coach on or off
-- `Esc` / `P`: pause · `Q` (paused): back to Game Vibes · `M`: sound · `?`: help
+- `Esc` / `P`: pause · `Q` (paused): back to Game Vibes (or the previous page in a browser) · `M`: sound · `?`: help
+- `L` (on the title screen): load your own card
 
 You draw automatically, and you are only asked about a discard when you could call it.
+
+## Your own card
+
+The game comes with its own card. To play with another, press `L` on the title screen (or **Change card**): paste a card into the box or open a card file, and the game checks it as you type, saying which line has a problem and why. **Use this card** starts a new match with it; **Put back the built-in card** returns to the original; **Save as a file** keeps a copy to edit later. The format is below and in the loader's own help. A card you load is kept in that browser on that computer and is never sent anywhere, so if you own a National Mah Jongg League card you can type its hands in for your own play.
 
 ## The Coach
 
@@ -35,7 +48,7 @@ The Coach plays at full strength whatever level the bots are at. While it is on,
 
 American Mahjong is played toward a card of hands that changes every year. The National Mah Jongg League's card is copyrighted, so it is **not** included and never will be. This game ships its own original card, [`cards/vibes-2027.card`](cards/vibes-2027.card): 52 hands in the familiar families (year, 2468, like numbers, addition, quints, consecutive runs, 13579, winds and dragons, 369, singles and pairs).
 
-A card is a plain text file, one hand per line, so you can write your own:
+A card is plain text, one hand per line, so you can write your own and load it in the game (press `L` on the title screen):
 
 ```
 [2468]
@@ -72,7 +85,7 @@ Three dependency-free files in [`engine/`](engine/), each working in the browser
 Rules as played here: Jokers fill pungs, kongs, quints and sextets but never singles or pairs, and cannot be passed; a discarded Joker cannot be claimed; a discard can be called for a group of three or more, or for Mahjong with any group; a caller exposes the group and discards without drawing; a natural tile may be swapped for a Joker in any exposure on your turn; a hand whose exposures no longer fit any possible card hand is dead and cannot win. A hand without Jokers scores double (unless it could never use one). On a discard the discarder pays double and the others the hand's value; on a self-drawn win everyone pays double.
 
 ```bash
-node tools/build.mjs                       # copy engine/ and cards/ into index.html after changing them
+node tools/build.mjs                       # copy engine/ and the built-in card into index.html after changing them
 node --test test/                          # engine, game, Coach and build tests
 node tools/sim.mjs --hands                 # four-bot games across all CPU cores
 node tools/sim.mjs --suggest               # value each hand by how often it wins
