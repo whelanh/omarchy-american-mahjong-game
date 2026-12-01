@@ -4,6 +4,7 @@ import { E, G, Bot, card, tiles, hand, seeded } from './helpers.mjs';
 
 const { Game, RuleError } = G;
 const K = E.KIND;
+const byName = (name) => card.hands.find((h) => h.name === name);
 const handSize = (g, s) => E.sumCounts(g.hand(s));
 
 // A game in the middle of play: the given hands, seat `turn` to discard.
@@ -145,8 +146,9 @@ test('Mahjong outranks an exposure; the discarder pays double', () => {
   assert.equal(r.winner, 3);
   assert.equal(r.discarder, 0);
   assert.equal(r.jokerless, true);
-  assert.equal(r.base, 50);
-  assert.deepEqual(r.payments, [-100, -50, -50, 200]);
+  const v = byName('2468 #1').value;
+  assert.equal(r.base, 2 * v);
+  assert.deepEqual(r.payments, [-4 * v, -2 * v, -2 * v, 8 * v]);
 });
 
 test('between two exposure claims, the next in turn wins', () => {
@@ -202,8 +204,9 @@ test('self-drawn Mahjong: everyone pays double; Jokers end the jokerless bonus',
   assert.throws(() => g.declareMahjong(1), /not your turn/);
   const ev = g.declareMahjong(0);
   assert.equal(ev[0].selfDrawn, true);
-  assert.equal(g.state.result.base, 25);
-  assert.deepEqual(g.state.result.payments, [150, -50, -50, -50]);
+  const v = byName('2468 #1').value;
+  assert.equal(g.state.result.base, v);
+  assert.deepEqual(g.state.result.payments, [6 * v, -2 * v, -2 * v, -2 * v]);
   const h = midGame(['B2x3 B4x4 B6x3 B8x2 N', 'C1x13', 'D1x13', 'D2x13']);
   assert.throws(() => h.declareMahjong(0), /do not make a hand/);
 });

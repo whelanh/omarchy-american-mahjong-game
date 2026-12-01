@@ -11,10 +11,19 @@
   'use strict';
 
   const { JOKER, NUM_KINDS } = E;
-  const NEAR = 1;          // targets this much farther than the best still count
-  const MAX_NEAR = 80;     // and at most this many of them
-  const CALL_WITHIN = 6;   // expose only when the hand is then this close
-  const VOTE_STOP = 3;     // vote against a second Charleston this close
+  // Tunable from tools/sim.mjs with --set NAME=value.
+  const S = {
+    NEAR: 1,          // targets this much farther than the best still count
+    MAX_NEAR: 80,     // and at most this many of them
+    CALL_WITHIN: 6,   // expose only when the hand is then this close
+    VOTE_STOP: 3,     // vote against a second Charleston this close
+    DANGER: 2,        // how much to fear feeding an exposed opponent
+    VALUE: 1,         // how much a hand's value counts in choosing targets
+    FIXED: 0,         // discount for each missing single or pair tile
+  };
+  // Per-seat overrides, for trying a change against standard bots.
+  const seatSettings = [null, null, null, null];
+  const cfg = (seat) => seatSettings[seat] || S;
 
   // The card targets still open to a hand, nearest first.
   function rank(game, seat, counts, exposures) {
@@ -31,10 +40,12 @@
     const keep = new Array(NUM_KINDS).fill(0);
     if (!ranked.length) return keep;
     const best = ranked[0].distance;
-    const near = ranked.filter((r) => r.distance <= best + NEAR).slice(0, MAX_NEAR);
+    const near = ranked.filter((r) => r.distance <= best + cfg(seat).NEAR).slice(0, cfg(seat).MAX_NEAR);
     let total = 0;
     for (const r of near) {
-      const w = (r.distance === best ? 3 : 1) * (1 + r.hand.value / 100);
+      const c = cfg(seat);
+      let w = (r.distance === best ? 3 : 1) * (1 + c.VALUE * r.hand.value / 100);
+      if (c.FIXED) w *= Math.exp(-c.FIXED * E.missingFixed(r.target, counts, exposures));
       total += w;
       const spare = E.spareTiles(r.target, counts, exposures);
       for (let k = 0; k < NUM_KINDS; k++) if (counts[k] && !spare[k]) keep[k] += w;
@@ -55,7 +66,7 @@
     for (let o = 0; o < 4; o++) {
       if (o === seat || s.dead[o] || !s.exposures[o].length) continue;
       const shown = s.exposures[o].reduce((n, e) => n + e.count, 0);
-      const weight = (shown / 14) ** 2 * 2;
+      const weight = (shown / 14) ** 2 * cfg(seat).DANGER;
       const fits = game.card.targets.filter((t) => E.possible(t, zero, s.exposures[o], unseen));
       if (!fits.length) continue;
       const needs = new Array(NUM_KINDS).fill(0);
@@ -124,7 +135,7 @@
 
   function chooseVote(game, seat) {
     const ranked = rank(game, seat, game.hand(seat), []);
-    return !ranked.length || ranked[0].distance > VOTE_STOP;
+    return !ranked.length || ranked[0].distance > cfg(seat).VOTE_STOP;
   }
 
   function chooseCourtesy(game, seat) {
@@ -155,7 +166,7 @@
       h2[JOKER] -= jokers;
       const exps2 = exps.concat([{ kind, count, jokers }]);
       const d = bestDistance(game, seat, h2, exps2);
-      if (d === Infinity || d >= now || d > CALL_WITHIN) continue;
+      if (d === Infinity || d >= now || d > cfg(seat).CALL_WITHIN) continue;
       if (!best || d < best.d) best = { d, claim: { type: 'expose', count, jokers } };
     }
     return best ? best.claim : null;
@@ -237,6 +248,6 @@
     rank, keepScores, danger, letGoScores, pickTiles,
     choosePass, chooseVote, chooseCourtesy, chooseClaim, chooseTurn, chooseDiscard,
     waiting, act, playOut,
-    settings: { NEAR, MAX_NEAR, CALL_WITHIN, VOTE_STOP },
+    settings: S, seatSettings,
   };
 });

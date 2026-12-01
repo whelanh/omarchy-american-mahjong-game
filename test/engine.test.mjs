@@ -113,13 +113,14 @@ test('calls are for groups of three or more that a hand on the card could use', 
 
 test('scoring doubles jokerless hands that could have used Jokers', () => {
   const t = E.mahjongTarget(card, hand('B2x3 B4x4 B6x3 B8x4'), []);
+  const v = t.hand.value;
   assert.deepEqual(E.score(t, hand('B2x3 B4x4 B6x3 B8x4'), []),
-    { base: 50, jokerless: true, selfDrawn: false, fromDiscarder: 100, fromOthers: 50 });
+    { base: 2 * v, jokerless: true, selfDrawn: false, fromDiscarder: 4 * v, fromOthers: 2 * v });
   const j = E.score(t, hand('B2x3 B4x4 B6x3 B8x3 J'), [], { selfDrawn: true });
-  assert.equal(j.base, 25);
-  assert.equal(j.fromOthers, 50);
+  assert.equal(j.base, v);
+  assert.equal(j.fromOthers, 2 * v);
   const sp = E.mahjongTarget(card, hand('B1x2 B2x2 B3x2 B4x2 B5x2 B6x2 B7x2'), []);
-  assert.equal(E.score(sp, hand('B1x2 B2x2 B3x2 B4x2 B5x2 B6x2 B7x2'), []).base, 50, 'no Joker bonus without Joker groups');
+  assert.equal(E.score(sp, hand('B1x2 B2x2 B3x2 B4x2 B5x2 B6x2 B7x2'), []).base, sp.hand.value, 'no Joker bonus without Joker groups');
 });
 
 test('rankHands lists the nearest card hands first', () => {

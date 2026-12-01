@@ -5,6 +5,7 @@ const require = createRequire(import.meta.url);
 export const E = require('../engine/mahjong-engine.js');
 export const G = require('../engine/mahjong-game.js');
 export const Bot = require('../engine/mahjong-bot.js');
+export const Coach = require('../engine/mahjong-coach.js');
 export const card = E.parseCard(readFileSync(new URL('../cards/vibes-2027.card', import.meta.url), 'utf8'));
 
 // "B2x3 DW J" -> a list of kinds. A trailing xN repeats the tile.

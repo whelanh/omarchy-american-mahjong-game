@@ -5,73 +5,73 @@
 # (Craks: Red, Bams: Green, Dots: Soap).
 
 [2027]
-X 25  FFFF 2027a 222b 222c                 ; year in one suit, Pungs of 2 in the other two
-X 25  FF 2222a 0000 7777a                  ; one suit
-X 25  222a 0000 222b 7777c                 ; three suits
+X 30  FFFF 2027a 222b 222c                 ; year in one suit, Pungs of 2 in the other two
+X 45  FFF 2222a 000 7777a                  ; one suit
+X 30  FF 222a 000 222b 777c                ; three suits
 X 30  NN EEE 2027a WWW SS                  ; year in any suit
-X 30  FFF 2027a 2027b DDDc                 ; dragon of the third suit
+X 35  FFF 2027a 2027b DDDc                 ; dragon of the third suit
 
 [2468]
-X 25  222a 4444a 666a 8888a                ; one suit
-X 25  222a 4444a 666b 8888b                ; two suits
-X 25  FF 2222a 44a 66a 8888a               ; one suit
+X 35  222a 4444a 666a 8888a                ; one suit
+X 40  222a 4444a 666b 8888b                ; two suits
+X 35  FF 2222a 44a 66a 8888a               ; one suit
 X 25  FFFF 2468a 222b 888b                 ; two suits
-X 25  FF 2222a 44b 66c 8888a               ; three suits
-X 30  22a 444a 66b 888b DDDDc              ; three suits, dragon of the third
-X 30  FF 2468a DDDDa 2468b                 ; two suits, dragon matches the first
+X 35  FF 2222a 44b 66c 8888a               ; three suits
+X 35  22a 444a 66b 888b DDDDc              ; three suits, dragon of the third
+X 25  2468a DDDa 2468b DDDb                ; two suits, each with its dragon
 
 [Like Numbers]
-X 25  FF 1111a 1111b 1111c          shift  ; any number, three suits
-X 30  FFFF 111a DDa 111b DDb        shift  ; any number, matching dragons
-X 30  FF 111a 111b 1111c DDa        shift  ; any number, three suits
-X 35  NNNN 1111a 1111b SS           shift  ; any number, two suits
+X 35  FF 1111a 1111b 1111c          shift  ; any number, three suits
+X 25  FFFF 111a DDa 111b DDb        shift  ; any number, matching dragons
+X 25  1111a 111b 1111c DDDa         shift  ; any number, three suits
+X 30  NNNN 1111a 1111b SS           shift  ; any number, two suits
 
 [Addition]
-X 25  FF 4444a 5555a 9999a                 ; 4 + 5 = 9, one suit
-X 25  FF 3333a 6666b 9999c                 ; 3 + 6 = 9, three suits
-X 25  FF 2222a 7777b 9999a                 ; 2 + 7 = 9, two suits
-X 30  FF 111a 777a 8888a DDa               ; 1 + 7 = 8, one suit and its dragon
-X 30  FF 3333a 5555a 8888b                 ; 3 + 5 = 8, two suits
+X 35  FFF 4444a 555a 9999a                 ; 4 + 5 = 9, one suit
+X 35  FFF 3333a 666b 9999c                 ; 3 + 6 = 9, three suits
+X 40  FFF 2222a 777b 9999b                 ; 2 + 7 = 9, two suits
+X 35  FF 111a 777a 8888a DDa               ; 1 + 7 = 8, one suit and its dragon
+X 40  FFF 3333a 555a 8888b                 ; 3 + 5 = 8, two suits
 
 [Quints]
-X 40  11111a 2222b 33333c           shift  ; any three in a run, three suits
-X 40  FFFF 33333a 44444a            shift  ; any two in a run, one suit
+X 50  11111a 2222b 33333c           shift  ; any three in a run, three suits
+X 45  FFFF 33333a 44444a            shift  ; any two in a run, one suit
 X 45  FFFFF DDDDa 11111a            shift  ; any number and its dragon
-X 45  NNNNN 1111a 11111b            shift  ; any number, two suits
+X 50  NNNNN 1111a 11111b            shift  ; any number, two suits
 
 [Consecutive Run]
 X 25  11a 222a 3333a 444a 55a       shift  ; any five in a run, one suit
 X 25  111a 2222a 333b 4444b         shift  ; any four in a run, two suits
 X 30  FF 1111a 2222b 3333c          shift  ; any three in a run, three suits
-X 25  FF 1111a 2222a 3333a          shift  ; any three in a run, one suit
-X 25  FFF 123a 4444b 5555c          shift  ; any five in a run, three suits
-X 30  11a 22a 333b 444b DDDDc       shift  ; any four in a run, three suits
+X 30  FF 1111a 2222a 3333a          shift  ; any three in a run, one suit
+X 25  123a 4444b 5555c NNN          shift  ; any five in a run, three suits
+X 25  11a 22a 333b 444b DDDDc       shift  ; any four in a run, three suits
 
 [13579]
 X 25  11a 333a 5555a 777a 99a              ; one suit
-X 25  111a 3333a 333b 5555b         shift2 ; any two odd in a row, two suits
+X 30  111a 3333a 333b 5555b         shift2 ; any two odd in a row, two suits
 X 30  11a 33a 555a 777b 9999c              ; three suits
-X 25  FFFF 1111a 9999b DDc                 ; three suits
-X 30  FF 111a 333a 5555b 77b               ; two suits
+X 40  FFF 1111a 9999b DDDc                 ; three suits
+X 25  FF 111a 333a 5555b 77b               ; two suits
 
 [Winds & Dragons]
-X 25  NNNN EEE WWW SSSS
-X 25  FF NN EEEE WWWW SS
+X 40  NNNN EEE WWW SSSS
+X 40  FF NN EEEE WWWW SS
 X 25  NNN EEE WWW SSS DDa                  ; any dragon pair
-X 30  NNNN DDDa DDDb SSSS                  ; two different dragons
-X 30  FF EE WW DDDDa DDDDb                 ; two different dragons
-X 35  FFF NN EE WW SS DDDa                 ; any dragon
+X 30  FF NNN DDDa DDDb SSS                 ; two different dragons
+X 40  FF EE WW DDDDa DDDDb                 ; two different dragons
+X 30  FFF NN EE WW SS DDDa                 ; any dragon
 
 [369]
-X 25  333a 6666a 666b 9999b                ; two suits
-X 25  FF 3333a 66b 66c 9999a               ; three suits
-X 30  FF 333a 666b 999c DDDa               ; three suits
-X 25  FFFF 3333a 66a 9999a                 ; one suit
+X 35  333a 6666a 666b 9999b                ; two suits
+X 40  FF 3333a 66b 66c 9999a               ; three suits
+X 25  FF 333a 666b 999c DDDa               ; three suits
+X 35  FFF 3333a 666a 9999a                 ; one suit
 
 [Singles & Pairs]
-C 50  NN EE WW SS 11a 11b 11c       shift  ; any number, three suits
-C 50  FF 22a 44a 66a 88a DDb DDc           ; evens in one suit
-C 50  11a 22a 33a 44a 55a 66a 77a   shift  ; any seven in a run, one suit
-C 75  FF 2027a 2027b 2027c                 ; the year in each suit
-C 50  FF 11a 33a 55a 77a 99a 11b           ; odds
-C 50  NN 33a 66a 99a 33b 66b 99b           ; two suits
+C 65  NN EE WW SS 11a 11b 11c       shift  ; any number, three suits
+C 70  FF 22a 44a 66a 88a DDb DDc           ; evens in one suit
+C 65  11a 22a 33a 44a 55a 66a 77a   shift  ; any seven in a run, one suit
+C 70  FF 2027a 2027b NN EE                 ; the year in two suits
+C 60  FF 11a 33a 55a 77a 99a 11b           ; odds
+C 75  NN 33a 66a 99a 33b 66b 99b           ; two suits

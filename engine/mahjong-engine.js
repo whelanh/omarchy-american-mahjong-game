@@ -248,6 +248,19 @@
     return missingFixed + Math.max(0, missingFree - counts[JOKER]);
   }
 
+  // How many of the missing tiles are for singles and pairs, where only the
+  // tile itself will do.
+  function missingFixed(target, counts, exposures) {
+    const r = remainingNeed(target, exposures);
+    if (!r) return Infinity;
+    let n = 0;
+    for (const k of r.kinds) {
+      const fixed = Math.min(r.fixed[k], Math.max(0, r.need[k]));
+      if (counts[k] < fixed) n += fixed - counts[k];
+    }
+    return n;
+  }
+
   // The tiles of `counts` that `target` has no use for (Jokers count as
   // useful only while the target still has room for them).
   function spareTiles(target, counts, exposures) {
@@ -359,7 +372,7 @@
     copiesOf, suitOf, rankOf, numberKind, kindName,
     emptyCounts, countsOf, sumCounts, makeWall,
     CardError, parseCard, expandHand,
-    distance, spareTiles, possible, rankTargets, rankHands, mahjongTarget,
+    distance, missingFixed, spareTiles, possible, rankTargets, rankHands, mahjongTarget,
     canCallFor, canSwapJoker, score,
   };
 });
