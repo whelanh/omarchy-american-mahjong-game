@@ -59,11 +59,11 @@ test('discard advice names a spare tile, and the review catches a costly discard
   const g = midGame(['B2x3 B4x4 B6x3 B8x3 N', 'D1x13', 'D2x13', 'D3x13']);
   const a = Coach.advise(g, 0);
   assert.deepEqual(a.action, { type: 'discard', kind: K.N });
-  assert.match(a.text, /^Discard North: none of your nearest hands needs it/);
+  assert.match(a.text, /^Discard North: none of your three nearest hands uses it\./);
   assert.deepEqual(Coach.review(g, 0, { type: 'discard', kind: K.N }), { better: false, text: 'Good discard.' });
   const r = Coach.review(g, 0, { type: 'discard', kind: K.B4 });
   assert.equal(r.better, true);
-  assert.match(r.text, /^Keep 4 Bam: discarding it would leave you 2 tiles away, but discarding North instead leaves you 1 tile away\./);
+  assert.match(r.text, /^Keep 4 Bam: .*2468 #1.*; discarding it would take 2468 #1 from 1 tile away to 2 tiles away\. Discard North instead: none of your three nearest hands uses it\./);
 });
 
 test('the Coach suggests a Joker swap when it helps', () => {
@@ -125,18 +125,24 @@ test('the Coach plays at full strength whatever level the bots are at', () => {
   }
 });
 
-test('a "keep" review always says the worse number for the tile to keep', () => {
+test('discard reviews only name hands in the panel, and their numbers point the right way', () => {
   let checked = 0;
   for (let seed = 1; seed <= 6; seed++) {
     const g = new Game(card, { random: seeded(seed) });
     while (g.phase !== 'over') {
       for (const seat of Bot.waiting(g)) {
         if (seat === 0 && g.phase === 'play' && g.state.step === 'discard') {
-          g.hand(0).forEach((n, kind) => {
-            if (!n) return;
+          const shown = Coach.nearestHands(g, 0, 3).map((d) => d.hand.name);
+          const named = (text) => [...text.matchAll(/[A-Z0-9][A-Za-z0-9& ]*? #\d+/g)].map((m) => m[0]);
+          for (const n of named(Coach.advise(g, 0).text)) assert.ok(shown.includes(n), `advice names ${n}, not in ${shown}`);
+          g.hand(0).forEach((count, kind) => {
+            if (!count) return;
             const r = Coach.review(g, 0, { type: 'discard', kind });
-            const m = r && r.text.match(/discarding it would leave you (\d+) tiles? away, but discarding .+? instead leaves you (\d+) tiles? away/);
-            if (m) { checked++; assert.ok(Number(m[1]) > Number(m[2]), r.text); }
+            if (!r?.better) return;
+            checked++;
+            for (const n of named(r.text)) assert.ok(shown.includes(n), `review names ${n}, not in ${shown}: ${r.text}`);
+            const m = r.text.match(/would take .+? from (\d+) tiles? away to (\d+) tiles? away/);
+            if (m) assert.ok(Number(m[1]) < Number(m[2]), r.text);
           });
         }
         Bot.act(g, seat);

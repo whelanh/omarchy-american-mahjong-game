@@ -92,13 +92,13 @@
     switch (s.phase) {
       case 'charleston': {
         if (s.picks[seat]) return null;
-        const p = Bot.choosePass(game, seat);
+        const p = visiblePass(game, seat);
         const names = p.tiles.map(kindName);
         let text = p.tiles.length
-          ? `Pass ${listOf(names)}: your nearest hands have the least use for ${p.tiles.length === 1 ? 'it' : 'them'}.`
+          ? `Pass ${listOf(names)}: ${p.unused ? 'none of your three nearest hands uses' : 'your three nearest hands have the least use for'} ${p.tiles.length === 1 ? 'it' : 'them'}.`
           : '';
-        if (p.blind) text += `${text ? ' ' : ''}Pass ${plural(p.blind, 'tile')} blind, so you keep the tiles your hands need.`;
-        return { action: { type: 'pass', tiles: p.tiles, blind: p.blind }, text: `${text} Nearest: ${nearestSummary(game, seat)}.` };
+        if (p.blind) text += `${text ? ' ' : ''}Pass ${plural(p.blind, 'tile')} blind, so you keep the tiles your nearest hands need.`;
+        return { action: { type: 'pass', tiles: p.tiles, blind: p.blind }, text };
       }
       case 'vote': {
         if (s.votes[seat] !== null) return null;
@@ -170,22 +170,44 @@
       return { action: t,
         text: `Swap your ${kindName(e.kind)} for the Joker in ${whose} ${G.groupName(e.count)}: a Joker can stand in for any tile in your pungs, kongs and quints.` };
     }
-    return { action: t, text: discardReason(game, seat, t.kind) };
+    const v = Bot.visibleDiscard(game, seat, 3);
+    return { action: { type: 'discard', kind: v.kind }, text: `Discard ${kindName(v.kind)}: ${discardWhy(game, seat, v, v.kind)}.` };
   }
 
-  function discardReason(game, seat, kind) {
-    const s = game.state;
-    const counts = game.hand(seat);
-    const after = counts.slice();
+  // The Coach reasons about discards and passes from the same three nearest
+  // hands its panel shows, and says which of them use a tile.
+  const usersOf = (v, kind) => v.uses[kind].map((i) => v.hands[i].hand.name);
+  function discardWhy(game, seat, v, kind) {
+    if (kind === JOKER) return 'every other tile matters more to your nearest hands, and nobody can claim a Joker';
+    const users = usersOf(v, kind);
+    if (!users.length) return 'none of your three nearest hands uses it';
+    return `every tile you hold is used by one of your nearest hands, and this one costs the least (only ${listOf(users)} ${users.length === 1 ? 'uses' : 'use'} it)`;
+  }
+  // How far a discard would set back the nearest hand that uses the tile.
+  function setback(game, seat, v, kind) {
+    const i = v.uses[kind][0];
+    if (i === undefined) return '';
+    const r = v.hands[i], counts = game.hand(seat), after = counts.slice();
     after[kind]--;
-    const before = bestDistance(game, seat, counts, s.exposures[seat]);
-    const d = bestDistance(game, seat, after, s.exposures[seat]);
-    const name = kindName(kind);
-    let why;
-    if (kind === JOKER) why = 'every other tile matters more, and nobody can claim a Joker';
-    else if (d <= before) why = 'none of your nearest hands needs it';
-    else why = `every tile you hold helps a near hand, and this one costs the least (discarding it takes your nearest hand from ${away(before)} to ${away(d)})`;
-    return `Discard ${name}: ${why}. Nearest: ${nearestSummary(game, seat)}.`;
+    const exps = game.state.exposures[seat];
+    return `; discarding it would take ${r.hand.name} from ${away(E.distance(r.target, counts, exps))} to ${away(E.distance(r.target, after, exps))}`;
+  }
+  // Three tiles to pass, chosen one at a time as a discard would be; on a
+  // blind pass, the tiles the bots' reasoning would rather pass on unseen.
+  function visiblePass(game, seat) {
+    const stage = game.charlestonStage();
+    const blind = stage.blind ? Bot.choosePass(game, seat).blind : 0;
+    const counts = game.hand(seat).slice();
+    const tiles = [];
+    let unused = true;
+    for (let i = 0; i < 3 - blind; i++) {
+      const v = Bot.visibleDiscard(game, seat, 3, counts);
+      if (v.kind < 0 || v.kind === JOKER) break;
+      if (v.uses[v.kind].length) unused = false;
+      tiles.push(v.kind);
+      counts[v.kind]--;
+    }
+    return { tiles, blind: 3 - tiles.length, unused };
   }
 
   // ---------------------------------------------------------------- review
@@ -197,34 +219,35 @@
     if (!advice) return null;
     const s = game.state;
     if (move.type === 'discard' && advice.action.type === 'discard') {
-      if (move.kind === advice.action.kind) return { better: false, text: 'Good discard.' };
-      const sc = Bot.letGoScores(game, seat, game.hand(seat), s.exposures[seat], true);
-      if (sc[move.kind] <= sc[advice.action.kind] + 0.05) return { better: false, text: 'That discard is as good as any.' };
-      const counts = game.hand(seat);
-      const mine = counts.slice(); mine[move.kind]--;
-      const theirs = counts.slice(); theirs[advice.action.kind]--;
-      const dMine = bestDistance(game, seat, mine, s.exposures[seat]);
-      const dTheirs = bestDistance(game, seat, theirs, s.exposures[seat]);
-      const risk = Bot.danger(game, seat);
-      // Always say what discarding does, so the sentence cannot be read backwards.
-      const name = kindName(move.kind), alt = kindName(advice.action.kind);
-      let text;
-      if (dMine > dTheirs) {
-        text = `Keep ${name}: discarding it would leave you ${away(dMine)}, but discarding ${alt} instead leaves you ${away(dTheirs)}.`;
-      } else if (risk[move.kind] > risk[advice.action.kind] + 0.05) {
-        text = `Keep ${name}: a player with exposures could use it, and ${alt} is safer to discard.`;
-      } else {
-        text = `Keep ${name}: more of your nearest hands use it than use ${alt}. Discard ${alt} instead.`;
+      const alt = advice.action.kind;
+      if (move.kind === alt) return { better: false, text: 'Good discard.' };
+      // Judge only by the three nearest hands the panel shows, so every
+      // reason given can be checked there; then by safety.
+      const v = Bot.visibleDiscard(game, seat, 3);
+      const weight = (k) => (k === JOKER ? 100 : 0) + v.uses[k].reduce((a, i) => a + [4, 2, 1][i], 0);
+      const name = kindName(move.kind), altName = kindName(alt);
+      if (weight(move.kind) > weight(alt)) {
+        const users = usersOf(v, move.kind);
+        const why = move.kind === JOKER ? 'a Joker can fill any pung, kong or quint in your nearest hands'
+          : `${listOf(users)} ${users.length === 1 ? 'uses' : 'use'} it${setback(game, seat, v, move.kind)}`;
+        return { better: true, text: `Keep ${name}: ${why}. Discard ${altName} instead: ${discardWhy(game, seat, v, alt)}.` };
       }
-      return { better: true, text: `${text} Nearest: ${nearestSummary(game, seat)}.` };
+      const risk = Bot.danger(game, seat);
+      if (risk[move.kind] > risk[alt] + 0.15) {
+        return { better: true, text: `Careful with ${name}: a player with exposures could use it. ${altName} serves your nearest hands just as well and is safer to discard.` };
+      }
+      return { better: false, text: 'That discard is as good as any for your nearest hands.' };
     }
     if (move.type === 'discard' && advice.action.type !== 'discard') return { better: true, text: advice.text };
     if (move.type === 'pass' && advice.action.type === 'pass') {
-      const keep = Bot.keepScores(game, seat, game.hand(seat), [], Bot.rank(game, seat, game.hand(seat), []));
-      const wanted = move.tiles.filter((k) => keep[k] > 0.34);
-      if (!wanted.length) return { better: false, text: 'Good pass.' };
-      const keepNames = [...new Set(wanted)].map(kindName);
-      return { better: true, text: `Keep ${listOf(keepNames)}: your nearest hands use ${keepNames.length === 1 ? 'it' : 'them'}. ${advice.text}` };
+      // Speak up only for tiles one of the three nearest hands uses, when
+      // the Coach's own pass gives up fewer of them.
+      const v = Bot.visibleDiscard(game, seat, 3);
+      const wanted = [...new Set(move.tiles)].filter((k) => v.uses[k].length);
+      const coachGivesUp = advice.action.tiles.filter((k) => v.uses[k].length).length;
+      if (wanted.length <= coachGivesUp) return { better: false, text: 'Good pass.' };
+      const parts = wanted.map((k) => `${kindName(k)} (${listOf(usersOf(v, k))})`);
+      return { better: true, text: `Keep ${listOf(parts)}: your nearest hands use ${wanted.length === 1 ? 'it' : 'them'}. ${advice.text}` };
     }
     if (move.type === 'claim' || move.type === 'pass-claim') {
       const coachClaims = advice.action.type !== 'pass';

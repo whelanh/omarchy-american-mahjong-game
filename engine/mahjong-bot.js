@@ -20,6 +20,7 @@
     DANGER: 2,        // how much to fear feeding an exposed opponent
     VALUE: 1,         // how much a hand's value counts in choosing targets
     FIXED: 1,         // discount for each missing single or pair tile
+    VISIBLE: 0,       // if set, discard by the nearest this-many card hands (what the Coach shows)
     // Human-sized mistakes, all off at full strength:
     NOISE: 0,         // random doubt added to each tile's keep score
     CALL_MISS: 0,     // chance of letting a useful exposure call go by
@@ -234,8 +235,32 @@
   }
 
   function chooseDiscard(game, seat) {
+    if (cfg(seat).VISIBLE) return visibleDiscard(game, seat, cfg(seat).VISIBLE).kind;
     const sc = letGoScores(game, seat, game.hand(seat), game.state.exposures[seat], true);
     return argmin(sc);
+  }
+
+  // A discard reasoned only from the player's nearest card hands (one per
+  // card line, as the Coach's panel shows them): let go of the tile those
+  // hands need least, the nearest counting most; keep Jokers; break ties
+  // with the full reasoning (which also weighs feeding an exposed hand).
+  // Returns { kind, hands, uses }: uses[k] lists the hands that need k.
+  const VISIBLE_WEIGHTS = [4, 2, 1, 1, 1];
+  function visibleDiscard(game, seat, n = 3, counts = game.hand(seat)) {
+    const exposures = game.state.exposures[seat];
+    const hands = E.rankHands(game.card, counts, exposures, { unseen: game.unseen(seat), limit: n });
+    const uses = new Array(NUM_KINDS).fill(null).map(() => []);
+    hands.forEach((r, i) => {
+      const spare = E.spareTiles(r.target, counts, exposures);
+      for (let k = 0; k < NUM_KINDS; k++) if (counts[k] && counts[k] > spare[k] && !spare[k]) uses[k].push(i);
+    });
+    const tie = letGoScores(game, seat, counts, exposures, true);
+    const score = tie.map((t, k) => {
+      if (!counts[k]) return Infinity;
+      const need = uses[k].reduce((a, i) => a + VISIBLE_WEIGHTS[i], 0);
+      return (k === JOKER ? 100 : 0) + need + t * 0.01;
+    });
+    return { kind: argmin(score), hands, uses };
   }
 
   // ---------------------------------------------------------------- driving
@@ -290,7 +315,7 @@
 
   return {
     rank, keepScores, danger, letGoScores, pickTiles,
-    choosePass, chooseVote, chooseCourtesy, chooseClaim, chooseTurn, chooseDiscard,
+    choosePass, chooseVote, chooseCourtesy, chooseClaim, chooseTurn, chooseDiscard, visibleDiscard,
     waiting, act, playOut,
     settings: S, seatSettings, LEVELS, DEFAULT_LEVEL, setLevel, chance,
   };
