@@ -2,7 +2,7 @@
 
 An original American-style Mahjong game for Omarchy Game Vibes (and any modern browser), in the same mould as [Canasta for Omarchy Game Vibes](https://github.com/whelanh/omarchy-canasta-game): one player against three bots, with the Charleston, Jokers, calling and exposures, a card of hands to play toward, and a Coach.
 
-**Status: early.** The rules engine and the card are in place and tested. The playable table (`index.html`) comes next.
+**Status: early.** The rules, the game flow and the bots are in place and tested; four bots play whole games. The playable table (`index.html`) comes next.
 
 ## The card
 
@@ -27,14 +27,20 @@ Jokers fill groups of three or more, never singles or pairs. A hand with no Joke
 
 ## The engine
 
-[`engine/mahjong-engine.js`](engine/mahjong-engine.js) has no dependencies and runs in the browser and in Node. It parses a card, expands each hand into every concrete tile set it stands for, and for any hand and its exposures works out how many tiles it is from each card hand, which tiles are spare, whether a hand is still possible given the tiles already seen, whether a discard may be called, Mahjong, and the score. The bots and the Coach are built on these.
+Three dependency-free files in [`engine/`](engine/), each working in the browser and in Node:
+
+- **`mahjong-engine.js`**: tiles, the card format, and hand analysis. It expands each card hand into every concrete tile set it stands for, and for any hand and its exposures works out how many tiles it is from each card hand, which tiles are spare, whether a hand is still possible given the tiles already seen, Mahjong, and the score.
+- **`mahjong-game.js`**: the game itself, on a plain JSON state that can be saved and restored at any point. The deal (14 tiles to East, 13 to the others), the Charleston (First Right, Across, Left with an optional blind pass; a vote on the Second Left, Across, Right, again with a blind pass; then the courtesy pass across), turns, calling a discard for an exposure or for Mahjong (Mahjong first, then whoever is next in turn), Joker swaps, dead hands, wall games and payments. An illegal move throws a `RuleError` that explains the rule.
+- **`mahjong-bot.js`**: the bots, which the Coach will share. They play toward the card hands nearest their tiles, keep what those hands need, pass and discard the rest, avoid feeding an exposed opponent, call a discard when exposing brings them closer, and swap for Jokers when it helps. They see only what a player at the table could.
+
+Rules as played here: Jokers fill pungs, kongs, quints and sextets but never singles or pairs, and cannot be passed; a discarded Joker cannot be claimed; a discard can be called for a group of three or more, or for Mahjong with any group; a caller exposes the group and discards without drawing; a natural tile may be swapped for a Joker in any exposure on your turn; a hand whose exposures no longer fit any possible card hand is dead and cannot win. A hand without Jokers scores double (unless it could never use one). On a discard the discarder pays double and the others the hand's value; on a self-drawn win everyone pays double.
 
 ```bash
-node --test test/                 # engine tests
-node tools/card-sim.mjs           # rough balance check of the card
+node --test test/                 # engine and game tests
+node tools/sim.mjs --hands        # play 500 four-bot games and report
 ```
 
-`card-sim` plays a single greedy player with no Charleston and no calls. It is for comparing hands with each other, not for real win rates.
+The simulator reports how often games end in Mahjong, how much calling and Joker swapping goes on, and which card hands win, which is how the card gets balanced.
 
 ## License
 

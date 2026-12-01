@@ -1,23 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { E, card, hand } from './helpers.mjs';
 
-const require = createRequire(import.meta.url);
-const E = require('../engine/mahjong-engine.js');
-const CARD_TEXT = readFileSync(new URL('../cards/vibes-2027.card', import.meta.url), 'utf8');
-const card = E.parseCard(CARD_TEXT);
-
-// "B2x3 DW J F2" -> counts. A trailing xN repeats the tile.
-function hand(spec) {
-  const kinds = [];
-  for (const w of spec.trim().split(/\s+/)) {
-    const [code, n = '1'] = w.split('x');
-    if (!(code in E.KIND)) throw new Error(`unknown tile ${code}`);
-    for (let i = 0; i < Number(n); i++) kinds.push(E.KIND[code]);
-  }
-  return E.countsOf(kinds);
-}
 const one = (text) => E.parseCard(`[T]\n${text}`).hands[0];
 const byName = (name) => card.hands.find((h) => h.name === name);
 const distTo = (h, counts, exp) => Math.min(...h.targets.map((t) => E.distance(t, counts, exp)));
