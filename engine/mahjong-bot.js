@@ -19,7 +19,7 @@
     VOTE_STOP: 3,     // vote against a second Charleston this close
     DANGER: 2,        // how much to fear feeding an exposed opponent
     VALUE: 1,         // how much a hand's value counts in choosing targets
-    FIXED: 0,         // discount for each missing single or pair tile
+    FIXED: 1,         // discount for each missing single or pair tile
   };
   // Per-seat overrides, for trying a change against standard bots.
   const seatSettings = [null, null, null, null];
