@@ -273,3 +273,33 @@ test('bots never pass Jokers and always take Mahjong when it is there', () => {
   assert.deepEqual(Bot.chooseClaim(g, 3), { type: 'mahjong' });
   assert.equal(Bot.chooseClaim(g, 1), null);
 });
+
+test('bot levels: a Normal game replays exactly from a save, and bad levels are refused', () => {
+  try {
+    for (const s of [1, 2, 3]) Bot.setLevel(s, 'normal');
+    const a = new Game(card, { random: seeded(21) });
+    for (let i = 0; i < 60 && a.phase !== 'over'; i++) for (const s of Bot.waiting(a)) Bot.act(a, s);
+    const b = new Game(card, JSON.parse(JSON.stringify(a.state)));
+    Bot.playOut(a);
+    Bot.playOut(b);
+    assert.deepEqual(b.state, a.state);
+    assert.throws(() => Bot.setLevel(1, 'impossible'), /no level impossible/);
+  } finally {
+    for (const s of [0, 1, 2, 3]) Bot.setLevel(s, null);
+  }
+});
+
+test('weaker levels lose to full strength', () => {
+  try {
+    let hardPoints = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      const hardSeat = seed % 4;
+      for (let s = 0; s < 4; s++) Bot.setLevel(s, s === hardSeat ? null : 'easy');
+      const r = Bot.playOut(new Game(card, { random: seeded(seed), dealer: seed % 4 }));
+      hardPoints += r.payments[hardSeat];
+    }
+    assert.ok(hardPoints > 0, `full strength scored ${hardPoints} against Easy bots`);
+  } finally {
+    for (const s of [0, 1, 2, 3]) Bot.setLevel(s, null);
+  }
+});

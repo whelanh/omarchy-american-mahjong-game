@@ -7,7 +7,9 @@
 //                      [--set CALL_WITHIN=5 ...] [--variant CALL_WITHIN=8 ...]
 //                      [--json] [card-file]
 // --set changes every bot; --variant changes one seat, to see whether the
-// change beats the standard bots.
+// change beats the standard bots. --table LEVEL plays every bot at a
+// difficulty level (easy, normal, hard); --hero LEVEL puts one seat at
+// another level, to see how a stronger or weaker player fares.
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { availableParallelism } from 'node:os';
@@ -33,10 +35,12 @@ const COUNTERS = ['variantWins', 'variantPoints', 'games', 'won', 'self', 'joker
   'secondCharleston', 'courtesy', 'blind', 'points'];
 
 // Play games [from, to) and count what happened.
-function play({ cardText, from, to, seed, settings, variant }) {
+function play({ cardText, from, to, seed, settings, variant, table, hero }) {
   Object.assign(Bot.settings, settings);
-  // A variant plays in one seat, rotating round the table, against standard bots.
-  const hasVariant = Object.keys(variant).length > 0;
+  // A hero (a level and/or a variant) plays in one seat, rotating round the
+  // table, against bots at the table's level.
+  const hasVariant = Object.keys(variant).length > 0 || !!hero;
+  const level = (name) => (name ? Bot.LEVELS[name] : {});
   const card = E.parseCard(cardText);
   const t = Object.fromEntries(COUNTERS.map((c) => [c, 0]));
   t.wins = new Array(card.hands.length).fill(0);
@@ -45,8 +49,8 @@ function play({ cardText, from, to, seed, settings, variant }) {
   t.variantPoints = 0;
   for (let g = from; g < to; g++) {
     const vSeat = g % 4 === 0 ? 1 : g % 4 === 1 ? 0 : g % 4; // every seat, East and not
-    Bot.seatSettings.fill(null);
-    if (hasVariant) Bot.seatSettings[vSeat] = { ...Bot.settings, ...variant };
+    for (let i = 0; i < 4; i++) Bot.seatSettings[i] = { ...Bot.settings, ...level(table) };
+    if (hasVariant) Bot.seatSettings[vSeat] = { ...Bot.settings, ...level(hero || table), ...variant };
     const game = new Game(card, { random: mulberry32(seed * 1000003 + g), dealer: g % 4 });
     const r = Bot.playOut(game, (events) => {
       for (const e of events) {
@@ -102,6 +106,9 @@ if (!isMainThread) {
   };
   const settings = readSettings('set');
   const variant = readSettings('variant');
+  const table = opt('table', null);
+  const hero = opt('hero', null);
+  for (const l of [table, hero]) if (l && !Bot.LEVELS[l]) throw new Error(`no level ${l}; try ${Object.keys(Bot.LEVELS).join(', ')}`);
   const GAMES = Number(opt('games', 2000));
   const seed = Number(opt('seed', 1));
   const workers = Math.min(GAMES, Number(opt('workers', Math.max(1, availableParallelism() - 2))));
@@ -116,7 +123,7 @@ if (!isMainThread) {
   const parts = await Promise.all(Array.from({ length: workers }, (_, w) => new Promise((resolve, reject) => {
     const from = Math.floor((GAMES * w) / workers);
     const to = Math.floor((GAMES * (w + 1)) / workers);
-    const worker = new Worker(new URL(import.meta.url), { workerData: { cardText, from, to, seed, settings, variant } });
+    const worker = new Worker(new URL(import.meta.url), { workerData: { cardText, from, to, seed, settings, variant, table, hero } });
     worker.once('message', resolve);
     worker.once('error', reject);
   })));
@@ -129,11 +136,11 @@ if (!isMainThread) {
   } else {
     const pct = (n, d) => `${((100 * n) / Math.max(1, d)).toFixed(1)}%`;
     const per = (n) => (n / GAMES).toFixed(1);
-    console.log(`${GAMES} games in ${((Date.now() - t0) / 1000).toFixed(1)}s on ${workers} threads, card of ${card.hands.length} hands${Object.keys(settings).length ? `, ${JSON.stringify(settings)}` : ''}`);
+    console.log(`${GAMES} games in ${((Date.now() - t0) / 1000).toFixed(1)}s on ${workers} threads, card of ${card.hands.length} hands${table ? `, ${table} bots` : ''}${Object.keys(settings).length ? `, ${JSON.stringify(settings)}` : ''}`);
     console.log(`Mahjong ${pct(t.won, GAMES)} (self-drawn ${pct(t.self, t.won)}, jokerless ${pct(t.jokerless, t.won)}, average base ${(t.points / Math.max(1, t.won)).toFixed(1)}); wall games ${pct(t.wall, GAMES)}`);
     console.log(`Per game: ${per(t.discards)} discards, ${per(t.exposes)} exposures, ${per(t.swaps)} Joker swaps, ${per(t.dead)} dead hands, ${per(t.courtesy)} courtesy tiles`);
-    if (Object.keys(variant).length) {
-      console.log(`Variant ${JSON.stringify(variant)} in one seat: wins ${pct(t.variantWins, GAMES)} of games (fair share 25%, or ${pct(t.won / 4, GAMES)} counting wall games), net ${(t.variantPoints / GAMES).toFixed(1)} points a game`);
+    if (Object.keys(variant).length || hero) {
+      console.log(`${hero ? `A ${hero} bot` : 'Variant'}${Object.keys(variant).length ? ` ${JSON.stringify(variant)}` : ''} in one seat${table ? ` against ${table} bots` : ''}: wins ${pct(t.variantWins, GAMES)} of games (fair share 25%, or ${pct(t.won / 4, GAMES)} counting wall games), net ${(t.variantPoints / GAMES).toFixed(1)} points a game`);
     }
     console.log(`Second Charleston played in ${pct(t.secondCharleston, GAMES)} of games`);
     console.log(`Wins by seat from the dealer (East, right, across, left): ${t.bySeat.map((n) => pct(n, t.won)).join(', ')}`);

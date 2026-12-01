@@ -100,3 +100,27 @@ test('the nearest hands are listed nearest first, one per card line', () => {
   assert.equal(near[0].distance, 1);
   assert.equal(new Set(near.map((n) => n.hand.id)).size, 3);
 });
+
+test('the Coach plays at full strength whatever level the bots are at', () => {
+  // Collect positions where seat 0 has a decision, from full-strength games.
+  const positions = [];
+  for (let seed = 1; seed <= 4; seed++) {
+    const g = new Game(card, { random: seeded(seed) });
+    while (g.phase !== 'over') {
+      for (const seat of Bot.waiting(g)) {
+        if (seat === 0) positions.push(JSON.stringify(g.state));
+        Bot.act(g, seat);
+        if (g.phase === 'over') break;
+      }
+    }
+  }
+  const adviceOn = () => positions.map((p) => JSON.stringify(Coach.advise(new Game(card, JSON.parse(p)), 0)));
+  try {
+    const full = adviceOn();
+    for (const s of [1, 2, 3]) Bot.setLevel(s, 'easy');
+    assert.ok(positions.length > 100);
+    assert.deepEqual(adviceOn(), full);
+  } finally {
+    for (const s of [0, 1, 2, 3]) Bot.setLevel(s, null);
+  }
+});

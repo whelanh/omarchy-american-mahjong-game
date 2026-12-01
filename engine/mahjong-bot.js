@@ -10,7 +10,7 @@
 })(typeof self !== 'undefined' ? self : this, function (E, G) {
   'use strict';
 
-  const { JOKER, NUM_KINDS } = E;
+  const { JOKER, NUM_KINDS, sumCounts } = E;
   // Tunable from tools/sim.mjs with --set NAME=value.
   const S = {
     NEAR: 1,          // targets this much farther than the best still count
@@ -20,10 +20,46 @@
     DANGER: 2,        // how much to fear feeding an exposed opponent
     VALUE: 1,         // how much a hand's value counts in choosing targets
     FIXED: 1,         // discount for each missing single or pair tile
+    // Human-sized mistakes, all off at full strength:
+    NOISE: 0,         // random doubt added to each tile's keep score
+    CALL_MISS: 0,     // chance of letting a useful exposure call go by
+    SWAP_MISS: 0,     // chance of overlooking a useful Joker swap
+    MAHJONG_MISS: 0,  // chance of not noticing a discard completes the hand
   };
+
+  // Difficulty levels for bot seats. Hard is full strength, the level the
+  // Coach always plays at. Normal and Easy keep fewer hands in mind, value
+  // tiles less precisely, and miss some calls and swaps.
+  const LEVELS = {
+    easy: { NEAR: 0, MAX_NEAR: 3, FIXED: 0, NOISE: 1.0, CALL_MISS: 0.5, SWAP_MISS: 0.6, MAHJONG_MISS: 0.2 },
+    normal: { NEAR: 0, MAX_NEAR: 4, FIXED: 0, NOISE: 0.5, CALL_MISS: 0.35, SWAP_MISS: 0.4, MAHJONG_MISS: 0 },
+    hard: {},
+  };
+  const DEFAULT_LEVEL = 'normal';
   // Per-seat overrides, for trying a change against standard bots.
   const seatSettings = [null, null, null, null];
   const cfg = (seat) => seatSettings[seat] || S;
+
+  // Put a seat at a difficulty level ('easy', 'normal', 'hard'), or back
+  // to full strength with null.
+  function setLevel(seat, level) {
+    if (level && !LEVELS[level]) throw new Error(`no level ${level}`);
+    seatSettings[seat] = level ? { ...S, ...LEVELS[level] } : null;
+  }
+
+  // A repeatable chance in [0, 1) for a seat's decision, drawn from the
+  // game state itself, so a saved game replays the same and a seeded game
+  // plays the same every time.
+  function chance(game, seat, salt) {
+    const s = game.state;
+    let h = 2166136261 ^ (seat + 1);
+    const mix = (x) => { h ^= x & 0xffffffff; h = Math.imul(h, 16777619); };
+    mix(s.turns); mix(s.wall.length); mix(s.stage); mix(s.floor.length); mix(s.dealer);
+    for (const n of s.hands[seat]) mix(n);
+    for (let i = 0; i < salt.length; i++) mix(salt.charCodeAt(i));
+    h ^= h >>> 13; h = Math.imul(h, 0x5bd1e995); h ^= h >>> 15;
+    return (h >>> 0) / 4294967296;
+  }
 
   // The card targets still open to a hand, nearest first.
   function rank(game, seat, counts, exposures) {
@@ -90,6 +126,8 @@
       if (!counts[k]) return Infinity;
       let score = v;
       if (risk) score += risk[k];
+      const noise = cfg(seat).NOISE;
+      if (noise && k !== JOKER) score += noise * chance(game, seat, `n${k}:${sumCounts(counts)}`);
       if (k === JOKER) score += 2;
       // Between equals, let go of tiles others are less likely to want:
       // ones with fewer copies still out.
@@ -151,7 +189,10 @@
   function chooseClaim(game, seat) {
     const s = game.state;
     const kind = s.lastDiscard.kind;
-    if (game.mahjongWith(seat, kind)) return { type: 'mahjong' };
+    const c = cfg(seat);
+    if (game.mahjongWith(seat, kind)) {
+      return c.MAHJONG_MISS && chance(game, seat, 'mj') < c.MAHJONG_MISS ? null : { type: 'mahjong' };
+    }
     if (s.dead[seat] || kind === JOKER) return null;
     const h = game.hand(seat);
     const exps = s.exposures[seat];
@@ -166,9 +207,10 @@
       h2[JOKER] -= jokers;
       const exps2 = exps.concat([{ kind, count, jokers }]);
       const d = bestDistance(game, seat, h2, exps2);
-      if (d === Infinity || d >= now || d > cfg(seat).CALL_WITHIN) continue;
+      if (d === Infinity || d >= now || d > c.CALL_WITHIN) continue;
       if (!best || d < best.d) best = { d, claim: { type: 'expose', count, jokers } };
     }
+    if (best && c.CALL_MISS && chance(game, seat, 'call') < c.CALL_MISS) return null;
     return best ? best.claim : null;
   }
 
@@ -180,7 +222,9 @@
     const exps = s.exposures[seat];
     if (!s.dead[seat] && E.mahjongTarget(game.card, h, exps)) return { type: 'mahjong' };
     const before = bestDistance(game, seat, h, exps);
+    const miss = cfg(seat).SWAP_MISS;
     for (const sw of game.swapsFor(seat)) {
+      if (miss && chance(game, seat, `swap${sw.owner}:${sw.index}`) < miss) continue;
       const h2 = h.slice();
       h2[sw.kind]--;
       h2[JOKER]++;
@@ -248,6 +292,6 @@
     rank, keepScores, danger, letGoScores, pickTiles,
     choosePass, chooseVote, chooseCourtesy, chooseClaim, chooseTurn, chooseDiscard,
     waiting, act, playOut,
-    settings: S, seatSettings,
+    settings: S, seatSettings, LEVELS, DEFAULT_LEVEL, setLevel, chance,
   };
 });
