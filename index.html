@@ -1,0 +1,2970 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>American Mahjong</title>
+<meta name="description" content="American-style Mahjong against three bots, with the Charleston, Jokers, an original card and a Coach">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--background); color: var(--foreground); font-family: ui-monospace, "JetBrainsMono Nerd Font", monospace; }
+  canvas { display: block; }
+  #hud { position: fixed; inset: 12px 18px auto 18px; display: flex; justify-content: space-between; gap: 24px; font-size: 18px; pointer-events: none; z-index: 20; }
+  #hud b { color: var(--accent); font-weight: 700; }
+  .screen { position: fixed; inset: 0; display: none; place-items: center; text-align: center; pointer-events: none; background: color-mix(in srgb, var(--background) 60%, transparent); z-index: 50; }
+  .screen.show { display: grid; }
+  .screen > div { padding: 28px 44px; border-radius: 14px; background: color-mix(in srgb, var(--background) 94%, transparent); border: 1px solid color-mix(in srgb, var(--foreground) 18%, transparent); max-width: min(920px, 92vw); }
+  .screen button, .screen [data-click] { pointer-events: auto; }
+  .screen h1 { margin: 0 0 16px; font-size: 56px; letter-spacing: 4px; color: var(--accent); }
+  .screen p { margin: 8px 0; font-size: 17px; }
+  .key { color: var(--accent); }
+  .dim { color: color-mix(in srgb, var(--foreground) 55%, var(--background)); }
+  #help table { margin: 12px auto; border-spacing: 20px 5px; font-size: 16px; text-align: left; }
+  #title .levels { margin: 14px 0 6px; display: flex; gap: 10px; justify-content: center; }
+
+  button.ui { font: inherit; font-size: 13px; padding: 6px 10px; border-radius: 8px; cursor: pointer; pointer-events: auto;
+    color: var(--foreground); background: color-mix(in srgb, var(--background) 88%, var(--foreground)); border: 1px solid color-mix(in srgb, var(--foreground) 22%, transparent); }
+  button.ui:hover { border-color: var(--accent); }
+  button.ui.primary { border-color: var(--accent); color: var(--accent); }
+  button.ui.on { background: color-mix(in srgb, var(--accent) 22%, var(--background)); border-color: var(--accent); color: var(--foreground); }
+  button.ui:disabled { opacity: 0.4; cursor: default; }
+
+  .panel { position: fixed; z-index: 10; padding: 10px 12px; border-radius: 12px; font-size: 13px;
+    background: color-mix(in srgb, var(--background) 90%, transparent); border: 1px solid color-mix(in srgb, var(--foreground) 16%, transparent); }
+  .panel h2 { margin: 0 0 6px; font-size: 12px; letter-spacing: 1.5px; font-weight: 600; color: var(--accent); }
+  #table-panel { left: 14px; top: 50px; width: 236px; }
+  #table-panel table { width: 100%; border-collapse: collapse; }
+  #table-panel td { padding: 3px 2px; white-space: nowrap; }
+  #table-panel td.num { text-align: right; }
+  #table-panel tr.turn td { color: var(--accent); }
+  #table-panel tr.dead td { text-decoration: line-through; opacity: 0.6; }
+  #table-panel .meta { margin-top: 6px; font-size: 12px; }
+  #near-panel { right: 14px; top: 50px; width: 262px; }
+  .near { margin: 6px 0 10px; }
+  .near .head { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; margin-bottom: 3px; }
+  .near .head b { color: var(--foreground); }
+  .near .note { font-size: 11px; margin-top: 2px; }
+  .tiles { display: flex; flex-wrap: wrap; gap: 1px; align-items: flex-end; }
+  .tiles .gap { width: 5px; }
+  .tiles img { width: 15px; height: 20px; border-radius: 3px; display: block; }
+  .tiles img.missing { opacity: 0.28; outline: 1px dashed color-mix(in srgb, var(--foreground) 50%, transparent); outline-offset: -1px; }
+  .tiles img.joker { outline: 2px solid var(--yellow); outline-offset: -2px; }
+  .tiles img.exposed { box-shadow: 0 2px 0 var(--accent); }
+  #log-panel { left: 14px; bottom: 14px; width: 300px; font-size: 12px; line-height: 1.45; }
+  #log-panel div { opacity: 0.55; }
+  #log-panel div:last-child { opacity: 1; }
+  #bar { position: fixed; z-index: 15; left: 50%; bottom: 14px; transform: translateX(-50%); width: min(720px, calc(100vw - 720px)); min-width: 420px; text-align: center; }
+  #prompt { font-size: 14px; line-height: 1.4; margin-bottom: 8px; }
+  #prompt.warn { color: var(--yellow); }
+  #buttons { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+  #coach { position: fixed; z-index: 16; right: 22px; bottom: 18px; display: flex; align-items: center; gap: 10px; flex-direction: row-reverse; }
+  #bulb { width: 54px; height: 54px; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--foreground) 25%, transparent); cursor: pointer;
+    background: color-mix(in srgb, var(--background) 85%, var(--foreground)); display: grid; place-items: center; pointer-events: auto; transition: box-shadow .3s, background .3s; }
+  #bulb svg { width: 28px; height: 28px; fill: color-mix(in srgb, var(--foreground) 45%, var(--background)); }
+  #bulb.lit { background: var(--yellow); box-shadow: 0 0 22px var(--yellow); }
+  #bulb.lit svg { fill: var(--background); }
+  #bulb.off { opacity: 0.35; }
+  #coach-label { font-size: 11px; letter-spacing: 1.5px; color: var(--yellow); }
+  #coach-tip { position: fixed; z-index: 30; right: 22px; bottom: 84px; width: 340px; display: none; padding: 10px 12px; border-radius: 10px; font-size: 13px; line-height: 1.45;
+    background: color-mix(in srgb, var(--background) 96%, transparent); border: 1px solid var(--yellow); }
+  #coach-tip.show { display: block; }
+  .seat-label { position: fixed; z-index: 9; transform: translate(-50%, -50%); padding: 3px 9px; border-radius: 8px; font-size: 13px; white-space: nowrap; pointer-events: none;
+    background: color-mix(in srgb, var(--background) 82%, transparent); border: 1px solid color-mix(in srgb, var(--foreground) 15%, transparent); }
+  .seat-label.turn { border-color: var(--accent); color: var(--accent); }
+  #fullcard { z-index: 40; }
+  #fullcard > div { max-width: 96vw; max-height: 88vh; overflow: auto; text-align: left; pointer-events: auto; }
+  #fullcard h1 { font-size: 28px; margin-bottom: 4px; }
+  #fullcard-body { columns: 3 400px; column-gap: 28px; font-size: 12px; }
+  #fullcard-body h3 { margin: 10px 0 4px; font-size: 13px; color: var(--accent); break-after: avoid; }
+  #fullcard-body .row { display: flex; gap: 8px; align-items: center; margin: 3px 0; break-inside: avoid; }
+  #fullcard-body .row .tiles { flex-wrap: nowrap; flex: none; }
+  #fullcard-body .val { width: 34px; text-align: right; color: var(--accent); }
+  #fullcard-body .row .note { font-size: 11px; }
+  #scorecard { z-index: 45; }
+  #scorecard h1 { font-size: 36px; margin-bottom: 6px; }
+  #scorecard .tiles { justify-content: center; margin: 12px 0; }
+  #scorecard .tiles img { width: 30px; height: 41px; }
+  #score-table { margin: 10px auto 0; border-collapse: collapse; font-size: 14px; }
+  #score-table th, #score-table td { padding: 4px 12px; text-align: right; }
+  #score-table th:first-child, #score-table td:first-child { text-align: left; }
+  #score-table thead th { color: var(--accent); font-weight: 600; }
+  #score-table td.neg { color: var(--red); }
+  #score-table td.pos { color: var(--green); }
+</style>
+<!-- three.js 0.180 and its bloom passes, as one global THREE. Game Vibes keeps
+     three.min.js beside the games, since a page opened from a file can load a
+     script next to it but not a module. -->
+<script src="../three.min.js"></script>
+<!-- The card and the rules engine, copied in by tools/build.mjs from cards/ and engine/. -->
+<!-- BEGIN cards/vibes-2027.card -->
+<script type="text/plain" id="card-text">
+# The Game Vibes card, 2027 edition: an original card of American-style hands.
+# Format: see engine/mahjong-engine.js. X = may be exposed, C = concealed.
+# Suit letters a, b, c are three different suits of the player's choosing.
+# 0 is Soap (White Dragon); D is the dragon of the token's suit
+# (Craks: Red, Bams: Green, Dots: Soap).
+
+[2027]
+X 30  FFFF 2027a 222b 222c                 ; year in one suit, Pungs of 2 in the other two
+X 40  FFF 2222a 000 7777a                  ; one suit
+X 30  FF 222a 000 222b 777c                ; three suits
+X 30  NN EEE 2027a WWW SS                  ; year in any suit
+X 35  FFF 2027a 2027b DDDc                 ; dragon of the third suit
+
+[2468]
+X 35  222a 4444a 666a 8888a                ; one suit
+X 35  222a 4444a 666b 8888b                ; two suits
+X 40  FF 2222a 44a 66a 8888a               ; one suit
+X 25  FFFF 2468a 222b 888b                 ; two suits
+X 40  FF 2222a 44b 66c 8888a               ; three suits
+X 35  22a 444a 66b 888b DDDDc              ; three suits, dragon of the third
+X 25  2468a DDDa 2468b DDDb                ; two suits, each with its dragon
+
+[Like Numbers]
+X 35  FF 1111a 1111b 1111c          shift  ; any number, three suits
+X 25  FFFF 111a DDa 111b DDb        shift  ; any number, matching dragons
+X 25  1111a 111b 1111c DDDa         shift  ; any number, three suits
+X 30  NNNN 1111a 1111b SS           shift  ; any number, two suits
+
+[Addition]
+X 35  FFF 4444a 555a 9999a                 ; 4 + 5 = 9, one suit
+X 35  FFF 3333a 666b 9999c                 ; 3 + 6 = 9, three suits
+X 30  FFF 2222a 777b 9999b                 ; 2 + 7 = 9, two suits
+X 35  FF 111a 777a 8888a DDa               ; 1 + 7 = 8, one suit and its dragon
+X 30  FFF 3333a 555a 8888b                 ; 3 + 5 = 8, two suits
+
+[Quints]
+X 50  11111a 2222b 33333c           shift  ; any three in a run, three suits
+X 45  FFFF 33333a 44444a            shift  ; any two in a run, one suit
+X 45  FFFFF DDDDa 11111a            shift  ; any number and its dragon
+X 45  NNNNN 1111a 11111b            shift  ; any number, two suits
+
+[Consecutive Run]
+X 25  11a 222a 3333a 444a 55a       shift  ; any five in a run, one suit
+X 25  111a 2222a 333b 4444b         shift  ; any four in a run, two suits
+X 25  FF 1111a 2222b 3333c          shift  ; any three in a run, three suits
+X 30  FF 1111a 2222a 3333a          shift  ; any three in a run, one suit
+X 25  123a 4444b 5555c NNN          shift  ; any five in a run, three suits
+X 25  11a 22a 333b 444b DDDDc       shift  ; any four in a run, three suits
+
+[13579]
+X 35  11a 333a 5555a 777a 99a              ; one suit
+X 25  111a 3333a 333b 5555b         shift2 ; any two odd in a row, two suits
+X 30  11a 33a 555a 777b 9999c              ; three suits
+X 30  FFF 1111a 9999b DDDc                 ; three suits
+X 30  FF 111a 333a 5555b 77b               ; two suits
+
+[Winds & Dragons]
+X 40  NNNN EEE WWW SSSS
+X 40  FF NN EEEE WWWW SS
+X 25  NNN EEE WWW SSS DDa                  ; any dragon pair
+X 30  FF NNN DDDa DDDb SSS                 ; two different dragons
+X 40  FF EE WW DDDDa DDDDb                 ; two different dragons
+X 35  FFF NN EE WW SS DDDa                 ; any dragon
+
+[369]
+X 35  333a 6666a 666b 9999b                ; two suits
+X 40  FF 3333a 66b 66c 9999a               ; three suits
+X 25  FF 333a 666b 999c DDDa               ; three suits
+X 35  FFF 3333a 666a 9999a                 ; one suit
+
+[Singles & Pairs]
+C 65  NN EE WW SS 11a 11b 11c       shift  ; any number, three suits
+C 75  FF 22a 44a 66a 88a DDb DDc           ; evens in one suit
+C 70  11a 22a 33a 44a 55a 66a 77a   shift  ; any seven in a run, one suit
+C 75  FF 2027a 2027b NN EE                 ; the year in two suits
+C 70  FF 11a 33a 55a 77a 99a 11b           ; odds
+C 75  NN 33a 66a 99a 33b 66b 99b           ; two suits
+</script>
+<!-- END cards/vibes-2027.card -->
+<!-- BEGIN engine/mahjong-engine.js -->
+<script>
+// American Mahjong rules engine: tiles, the card format, hand matching,
+// distance to Mahjong, and scoring. No dependencies, no DOM.
+// Works as a browser global (MahjongEngine) and as a CommonJS module.
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else root.MahjongEngine = api;
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  // ---------------------------------------------------------------- tiles
+  // Kinds are small integers so hands can be count arrays.
+  //   0-8  Bams 1-9    9-17 Craks 1-9    18-26 Dots 1-9
+  //   27 N  28 E  29 W  30 S   31 Red  32 Green  33 White (Soap)
+  //   34 Flower  35 Joker
+  const SUITS = ['B', 'C', 'D'];
+  const SUIT_NAMES = { B: 'Bam', C: 'Crak', D: 'Dot' };
+  const WINDS = ['N', 'E', 'W', 'S'];
+  const KIND_CODES = [
+    ...SUITS.flatMap((s) => [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => s + n)),
+    'N', 'E', 'W', 'S', 'DR', 'DG', 'DW', 'F', 'J',
+  ];
+  const NUM_KINDS = KIND_CODES.length; // 36
+  const KIND = Object.fromEntries(KIND_CODES.map((c, i) => [c, i]));
+  const FLOWER = KIND.F;
+  const JOKER = KIND.J;
+  const WHITE = KIND.DW;
+  // Each suit's dragon: Craks go with Red, Bams with Green, Dots with White.
+  const DRAGON_OF = { B: KIND.DG, C: KIND.DR, D: KIND.DW };
+
+  const copiesOf = (k) => (k === FLOWER || k === JOKER ? 8 : 4);
+  const suitOf = (k) => (k < 27 ? SUITS[Math.floor(k / 9)] : null);
+  const rankOf = (k) => (k < 27 ? (k % 9) + 1 : null);
+  const numberKind = (suit, n) => SUITS.indexOf(suit) * 9 + (n - 1);
+
+  const KIND_NAMES = KIND_CODES.map((c, k) => {
+    if (k < 27) return `${rankOf(k)} ${SUIT_NAMES[suitOf(k)]}`;
+    return { N: 'North', E: 'East', W: 'West', S: 'South', DR: 'Red Dragon',
+      DG: 'Green Dragon', DW: 'Soap', F: 'Flower', J: 'Joker' }[c];
+  });
+  const kindName = (k) => KIND_NAMES[k];
+
+  function emptyCounts() { return new Array(NUM_KINDS).fill(0); }
+  function countsOf(kinds) {
+    const c = emptyCounts();
+    for (const k of kinds) c[k]++;
+    return c;
+  }
+  function sumCounts(c) { let s = 0; for (const v of c) s += v; return s; }
+
+  // The full 152-tile set, shuffled with the caller's random() in [0, 1).
+  function makeWall(random) {
+    const wall = [];
+    for (let k = 0; k < NUM_KINDS; k++) for (let i = 0; i < copiesOf(k); i++) wall.push(k);
+    for (let i = wall.length - 1; i > 0; i--) {
+      const j = Math.floor(random() * (i + 1));
+      [wall[i], wall[j]] = [wall[j], wall[i]];
+    }
+    return wall;
+  }
+
+  // ------------------------------------------------------------- the card
+  // A card is plain text. One hand per line:
+  //
+  //   [Section name]
+  //   X 25  FF 2222a 44b 66b 8888a     shift ; note shown to the player
+  //
+  // First comes X (may be exposed) or C (concealed), then the value, then the
+  // groups, then any options, then an optional "; note". Blank lines and lines
+  // starting with # are ignored.
+  //
+  // A group token is a run of tile characters with an optional suit letter.
+  // Runs of the same character are one group, so "2222a" is a kong of 2s and
+  // "2027a" is four singles (2, Soap, 2, 7):
+  //   1-9   numbers in the token's suit          0  Soap (White Dragon)
+  //   D     the dragon of the token's suit       F  Flower
+  //   N E W S  winds
+  // Suit letters a, b and c stand for three different suits, chosen by the
+  // player; the same letter means the same suit. Options:
+  //   shift   the numbers may all move up or down together ("any run")
+  //   shift2  the same, in steps of two (keeps odd numbers odd)
+  // Jokers may fill groups of three or more, never singles or pairs.
+
+  class CardError extends Error {}
+
+  function parseCard(text) {
+    const hands = [];
+    let section = 'Hands';
+    let sectionIndex = 0;
+    text.split(/\r?\n/).forEach((raw, i) => {
+      const lineNo = i + 1;
+      const line = raw.trim();
+      if (!line || line.startsWith('#')) return;
+      const fail = (msg) => { throw new CardError(`card line ${lineNo}: ${msg}: ${line}`); };
+      const sec = line.match(/^\[(.+)\]$/);
+      if (sec) { section = sec[1].trim(); sectionIndex = 0; return; }
+
+      const [body, ...noteParts] = line.split(';');
+      const note = noteParts.join(';').trim();
+      const words = body.trim().split(/\s+/);
+      const kind = words.shift();
+      if (kind !== 'X' && kind !== 'C') fail('a hand starts with X (exposed) or C (concealed)');
+      const value = Number(words.shift());
+      if (!Number.isInteger(value) || value <= 0) fail('the value must be a whole number');
+
+      const groups = [];
+      let shift = 0;
+      for (const w of words) {
+        if (w === 'shift') { shift = 1; continue; }
+        if (w === 'shift2') { shift = 2; continue; }
+        const m = w.match(/^([0-9FNEWSD]+)([abc]?)$/);
+        if (!m) fail(`"${w}" is not a group`);
+        const [, chars, tag] = m;
+        for (let j = 0; j < chars.length;) {
+          let n = 1;
+          while (chars[j + n] === chars[j]) n++;
+          const ch = chars[j];
+          if (/[1-9D]/.test(ch) && !tag) fail(`"${w}" needs a suit letter (a, b or c)`);
+          const g = { ch, count: n, tag: /[1-9D]/.test(ch) ? tag : '' };
+          groups.push(g);
+          j += n;
+        }
+      }
+      const total = groups.reduce((s, g) => s + g.count, 0);
+      if (total !== 14) fail(`a hand has 14 tiles, this one has ${total}`);
+      if (shift && !groups.some((g) => /[1-9]/.test(g.ch))) fail('shift needs numbers to move');
+      sectionIndex++;
+      const hand = {
+        id: hands.length, section, number: sectionIndex,
+        name: `${section} #${sectionIndex}`,
+        concealed: kind === 'C', value, groups, shift, note,
+        text: words.filter((w) => !/^shift2?$/.test(w)).join(' '),
+      };
+      hand.targets = expandHand(hand);
+      if (!hand.targets.length) fail('no tile set can make this hand');
+      hands.push(hand);
+    });
+    if (!hands.length) throw new CardError('the card has no hands');
+    const targets = hands.flatMap((h) => h.targets);
+    return { hands, targets };
+  }
+
+  function permutations(items, n) {
+    if (n === 0) return [[]];
+    const out = [];
+    items.forEach((it, i) => {
+      const rest = items.slice(0, i).concat(items.slice(i + 1));
+      for (const p of permutations(rest, n - 1)) out.push([it, ...p]);
+    });
+    return out;
+  }
+
+  // Every concrete tile set a hand can stand for: one per choice of suits
+  // and shift, with duplicates (from symmetric suit letters) removed.
+  function expandHand(hand) {
+    const tags = [...new Set(hand.groups.map((g) => g.tag).filter(Boolean))].sort();
+    const digits = hand.groups.filter((g) => /[1-9]/.test(g.ch)).map((g) => Number(g.ch));
+    let shifts = [0];
+    if (hand.shift) {
+      shifts = [];
+      const lo = 1 - Math.min(...digits);
+      const hi = 9 - Math.max(...digits);
+      for (let s = lo; s <= hi; s++) if (s % hand.shift === 0) shifts.push(s);
+    }
+    const seen = new Set();
+    const targets = [];
+    for (const perm of permutations(SUITS, tags.length)) {
+      const suitOfTag = Object.fromEntries(tags.map((t, i) => [t, perm[i]]));
+      for (const s of shifts) {
+        const groups = hand.groups.map((g) => {
+          let k;
+          if (/[1-9]/.test(g.ch)) k = numberKind(suitOfTag[g.tag], Number(g.ch) + s);
+          else if (g.ch === 'D') k = DRAGON_OF[suitOfTag[g.tag]];
+          else if (g.ch === '0') k = WHITE;
+          else if (g.ch === 'F') k = FLOWER;
+          else k = KIND[g.ch];
+          return { kind: k, count: g.count, jokers: g.count >= 3 };
+        });
+        const target = makeTarget(hand, groups);
+        if (!target || seen.has(target.key)) continue;
+        seen.add(target.key);
+        targets.push(target);
+      }
+    }
+    return targets;
+  }
+
+  // need[k]: tiles of kind k the hand holds in all; fixed[k]: how many of
+  // them sit in singles or pairs, where no Joker may stand in.
+  function makeTarget(hand, groups) {
+    const need = emptyCounts();
+    const fixed = emptyCounts();
+    for (const g of groups) {
+      need[g.kind] += g.count;
+      if (!g.jokers) fixed[g.kind] += g.count;
+    }
+    for (let k = 0; k < NUM_KINDS; k++) if (fixed[k] > copiesOf(k)) return null;
+    const kinds = [];
+    for (let k = 0; k < NUM_KINDS; k++) if (need[k]) kinds.push(k);
+    const sorted = groups.map((g) => `${g.kind}x${g.count}`).sort();
+    return {
+      hand, groups, need, fixed, kinds,
+      key: `${hand.id}:${sorted.join(',')}`,
+      jokerable: groups.some((g) => g.jokers),
+    };
+  }
+
+  // -------------------------------------------------------------- matching
+  // An exposure is { kind, count, jokers }: a group laid face up, `jokers` of
+  // its `count` tiles being Jokers. It fits a target that has a group of the
+  // same kind and size that takes Jokers. Exposures use up distinct groups.
+  // Returns the target's need and fixed arrays for what is still concealed,
+  // or null when the exposures cannot belong to this target.
+  function remainingNeed(target, exposures) {
+    if (!exposures || !exposures.length) return target;
+    if (target.hand.concealed) return null;
+    const used = new Array(target.groups.length).fill(false);
+    const need = target.need.slice();
+    for (const e of exposures) {
+      const i = target.groups.findIndex((g, j) => !used[j] && g.jokers &&
+        g.kind === e.kind && g.count === e.count);
+      if (i < 0) return null;
+      used[i] = true;
+      need[e.kind] -= e.count;
+    }
+    return { need, fixed: target.fixed, kinds: target.kinds };
+  }
+
+  // How many tiles a hand still has to get to complete `target`: the count
+  // of tiles it would have to swap. `counts` is the concealed hand as a
+  // count array, Jokers included; `exposures` its exposed groups.
+  // Returns Infinity when the exposures rule the target out.
+  function distance(target, counts, exposures) {
+    const r = remainingNeed(target, exposures);
+    if (!r) return Infinity;
+    let missingFixed = 0;
+    let missingFree = 0;
+    for (const k of r.kinds) {
+      const need = r.need[k];
+      if (need <= 0) continue;
+      const have = counts[k];
+      const fixed = Math.min(r.fixed[k], need);
+      if (have < fixed) missingFixed += fixed - have;
+      const spare = Math.max(0, have - fixed);
+      const free = need - fixed;
+      if (spare < free) missingFree += free - spare;
+    }
+    return missingFixed + Math.max(0, missingFree - counts[JOKER]);
+  }
+
+  // How many of the missing tiles are for singles and pairs, where only the
+  // tile itself will do.
+  function missingFixed(target, counts, exposures) {
+    const r = remainingNeed(target, exposures);
+    if (!r) return Infinity;
+    let n = 0;
+    for (const k of r.kinds) {
+      const fixed = Math.min(r.fixed[k], Math.max(0, r.need[k]));
+      if (counts[k] < fixed) n += fixed - counts[k];
+    }
+    return n;
+  }
+
+  // The tiles of `counts` that `target` has no use for (Jokers count as
+  // useful only while the target still has room for them).
+  function spareTiles(target, counts, exposures) {
+    const r = remainingNeed(target, exposures);
+    const spare = emptyCounts();
+    if (!r) return counts.slice();
+    let jokerRoom = 0;
+    for (let k = 0; k < NUM_KINDS; k++) {
+      if (k === JOKER) continue;
+      const need = Math.max(0, r.need[k]);
+      spare[k] = Math.max(0, counts[k] - need);
+      const fixed = Math.min(r.fixed[k], need);
+      const free = need - fixed;
+      jokerRoom += Math.max(0, free - Math.max(0, counts[k] - fixed));
+    }
+    spare[JOKER] = Math.max(0, counts[JOKER] - jokerRoom);
+    return spare;
+  }
+
+  // Is a target still possible? `unseen[k]` is how many tiles of kind k the
+  // player has not seen (not in their hand, not on the table). A missing
+  // single or pair tile needs that many unseen; a missing tile in a bigger
+  // group can also come from an unseen Joker.
+  function possible(target, counts, exposures, unseen) {
+    const r = remainingNeed(target, exposures);
+    if (!r) return false;
+    let shortFree = 0;
+    for (const k of r.kinds) {
+      const need = r.need[k];
+      if (need <= 0) continue;
+      const fixed = Math.min(r.fixed[k], need);
+      const lackFixed = Math.max(0, fixed - counts[k]);
+      if (lackFixed > unseen[k]) return false;
+      const free = need - fixed;
+      const lackFree = Math.max(0, free - Math.max(0, counts[k] - fixed));
+      const fromNaturals = Math.min(lackFree, unseen[k] - lackFixed);
+      shortFree += lackFree - fromNaturals;
+    }
+    return shortFree <= counts[JOKER] + unseen[JOKER];
+  }
+
+  // Rank every target of the card for a hand: nearest first, then the more
+  // valuable. Each entry is { target, hand, distance }.
+  function rankTargets(card, counts, exposures, opts = {}) {
+    const out = [];
+    for (const t of card.targets) {
+      const d = distance(t, counts, exposures);
+      if (d === Infinity) continue;
+      if (opts.unseen && !possible(t, counts, exposures, opts.unseen)) continue;
+      out.push({ target: t, hand: t.hand, distance: d });
+    }
+    out.sort((a, b) => a.distance - b.distance || b.hand.value - a.hand.value);
+    return opts.limit ? out.slice(0, opts.limit) : out;
+  }
+
+  // The best target per card hand (one line on the card), nearest first.
+  function rankHands(card, counts, exposures, opts = {}) {
+    const best = new Map();
+    for (const r of rankTargets(card, counts, exposures, { unseen: opts.unseen })) {
+      if (!best.has(r.hand.id)) best.set(r.hand.id, r);
+    }
+    const out = [...best.values()];
+    return opts.limit ? out.slice(0, opts.limit) : out;
+  }
+
+  // The target a 14-tile hand completes, or null. When several fit, the
+  // most valuable wins.
+  function mahjongTarget(card, counts, exposures) {
+    const exposed = (exposures || []).reduce((s, e) => s + e.count, 0);
+    if (sumCounts(counts) + exposed !== 14) return null;
+    let best = null;
+    for (const t of card.targets) {
+      if (distance(t, counts, exposures) === 0 && (!best || t.hand.value > best.hand.value)) best = t;
+    }
+    return best;
+  }
+
+  // Can a group be called from a discard? Only for an exposure of three or
+  // more that some still-open target of the player's could use, unless it
+  // completes Mahjong (handled by mahjongTarget).
+  function canCallFor(card, counts, exposures, kind, count) {
+    if (count < 3 || counts[kind] + counts[JOKER] < count - 1) return false;
+    const next = (exposures || []).concat([{ kind, count, jokers: 0 }]);
+    return card.targets.some((t) => remainingNeed(t, next) !== null);
+  }
+
+  // A Joker in an exposure can be swapped for the real tile it stands for.
+  function canSwapJoker(exposure, kind) {
+    return exposure.jokers > 0 && exposure.kind === kind;
+  }
+
+  // ---------------------------------------------------------------- scoring
+  // The hand's value doubles when it uses no Jokers (unless it is a hand
+  // that could never use one). On a discard, the discarder pays double and
+  // the others single; on a self-drawn tile, everyone pays double.
+  function score(target, counts, exposures, { selfDrawn = false } = {}) {
+    const jokersUsed = counts[JOKER] + (exposures || []).reduce((s, e) => s + (e.jokers || 0), 0);
+    const jokerless = jokersUsed === 0 && target.jokerable;
+    const base = target.hand.value * (jokerless ? 2 : 1);
+    return {
+      base, jokerless, selfDrawn,
+      fromDiscarder: base * 2,
+      fromOthers: selfDrawn ? base * 2 : base,
+    };
+  }
+
+  return {
+    SUITS, SUIT_NAMES, WINDS, KIND, KIND_CODES, NUM_KINDS, FLOWER, JOKER, WHITE, DRAGON_OF,
+    copiesOf, suitOf, rankOf, numberKind, kindName,
+    emptyCounts, countsOf, sumCounts, makeWall,
+    CardError, parseCard, expandHand,
+    distance, missingFixed, spareTiles, possible, rankTargets, rankHands, mahjongTarget,
+    canCallFor, canSwapJoker, score,
+  };
+});
+</script>
+<!-- END engine/mahjong-engine.js -->
+<!-- BEGIN engine/mahjong-game.js -->
+<script>
+// American Mahjong game flow: the deal, the Charleston, turns, calls,
+// Joker swaps, dead hands, wall games and payments. Pure logic on a plain
+// JSON state (save it with JSON.stringify, restore with new Game(card, state)).
+// Seats 0-3; play passes to the right, which is seat + 1.
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./mahjong-engine.js'));
+  else root.MahjongGame = factory(root.MahjongEngine);
+})(typeof self !== 'undefined' ? self : this, function (E) {
+  'use strict';
+
+  const { JOKER, NUM_KINDS, kindName } = E;
+  const right = (s) => (s + 1) % 4;
+  const GROUP_NAMES = { 1: 'single', 2: 'pair', 3: 'pung', 4: 'kong', 5: 'quint', 6: 'sextet' };
+  const groupName = (n) => GROUP_NAMES[n] || `group of ${n}`;
+
+  // The Charleston: three passes, then (if everyone agrees) three more, then
+  // an optional courtesy pass across. dir is how far the tiles travel to the
+  // right: 1 right, 2 across, 3 left. The last pass of each Charleston may
+  // be blind: tiles about to be received are passed on unseen.
+  const CHARLESTON = [
+    { name: 'First Right', dir: 1, blind: false },
+    { name: 'First Across', dir: 2, blind: false },
+    { name: 'First Left', dir: 3, blind: true },
+    { name: 'Second Left', dir: 3, blind: false },
+    { name: 'Second Across', dir: 2, blind: false },
+    { name: 'Second Right', dir: 1, blind: true },
+  ];
+
+  class RuleError extends Error {}
+  const fail = (msg) => { throw new RuleError(msg); };
+
+  class Game {
+    // new Game(card, { random, dealer, charleston }) deals a new game;
+    // new Game(card, savedState) carries on a saved one.
+    constructor(card, opts = {}) {
+      this.card = card;
+      if (opts.phase) { this.state = opts; return; }
+      const random = opts.random || Math.random;
+      const dealer = opts.dealer || 0;
+      const wall = E.makeWall(random);
+      const hands = [0, 1, 2, 3].map((s) => E.countsOf(wall.splice(0, s === dealer ? 14 : 13)));
+      this.state = {
+        phase: opts.charleston === false ? 'play' : 'charleston',
+        dealer, turn: dealer, step: 'discard', drewThisTurn: false,
+        hands, exposures: [[], [], [], []], dead: [false, false, false, false],
+        wall, floor: [], lastDiscard: null, drawn: null,
+        stage: 0, picks: [null, null, null, null], votes: [null, null, null, null],
+        claims: [null, null, null, null], result: null, turns: 0,
+      };
+    }
+
+    // ------------------------------------------------------------ helpers
+    get phase() { return this.state.phase; }
+    hand(seat) { return this.state.hands[seat]; }
+    charlestonStage() { return this.state.phase === 'charleston' ? CHARLESTON[this.state.stage] : null; }
+    wallLeft() { return this.state.wall.length; }
+
+    _counts(tiles) {
+      const c = E.emptyCounts();
+      for (const k of tiles) {
+        if (!Number.isInteger(k) || k < 0 || k >= NUM_KINDS) fail('That is not a tile.');
+        c[k]++;
+      }
+      return c;
+    }
+    _holds(seat, tiles) {
+      const c = this._counts(tiles);
+      const h = this.state.hands[seat];
+      return c.every((n, k) => n <= h[k]);
+    }
+    _take(seat, tiles) { for (const k of tiles) this.state.hands[seat][k]--; }
+    _give(seat, tiles) { for (const k of tiles) this.state.hands[seat][k]++; }
+
+    // Tiles a seat has not seen: everything but its own hand, the exposures
+    // and the discards. For the public view (what anyone at the table could
+    // know), pass seat = null: then no hand is subtracted.
+    unseen(seat) {
+      const u = E.emptyCounts().map((_, k) => E.copiesOf(k));
+      if (seat !== null && seat !== undefined) this.state.hands[seat].forEach((n, k) => { u[k] -= n; });
+      for (const exp of this.state.exposures) {
+        for (const e of exp) { u[e.kind] -= e.count - e.jokers; u[JOKER] -= e.jokers; }
+      }
+      for (const d of this.state.floor) u[d.kind]--;
+      if (this.state.lastDiscard) u[this.state.lastDiscard.kind]--;
+      return u;
+    }
+
+    // ------------------------------------------------------- the Charleston
+    // pass(seat, tiles, blind): give `tiles` (no Jokers) plus `blind` tiles
+    // passed on unseen, three in all. Resolves once all four have chosen.
+    pass(seat, tiles, blind = 0) {
+      const s = this.state;
+      if (s.phase !== 'charleston') fail('The Charleston is over.');
+      const stage = CHARLESTON[s.stage];
+      if (s.picks[seat]) fail('You have already chosen your tiles for this pass.');
+      if (blind && !stage.blind) fail(`Blind passing is allowed only on the ${CHARLESTON[2].name} and ${CHARLESTON[5].name} passes.`);
+      if (!Number.isInteger(blind) || blind < 0 || blind > 3) fail('Pass from zero to three tiles blind.');
+      if (tiles.length + blind !== 3) fail(`Pass exactly three tiles${stage.blind ? ' (counting blind ones)' : ''}.`);
+      if (tiles.includes(JOKER)) fail('Jokers may not be passed in the Charleston.');
+      if (!this._holds(seat, tiles)) fail('You do not hold those tiles.');
+      s.picks[seat] = { tiles: tiles.slice(), blind };
+      if (s.picks.every(Boolean)) return this._resolvePass(stage.dir);
+      return [];
+    }
+
+    _resolvePass(dir) {
+      const s = this.state;
+      const picks = s.picks;
+      const queue = [[], [], [], []];
+      picks.forEach((p, i) => { this._take(i, p.tiles); queue[(i + dir) % 4].push(...p.tiles); });
+      // Blind passers send on the first tiles that reach them, unseen.
+      const fwd = picks.map((p) => p.blind);
+      let moved = true;
+      while (moved) {
+        moved = false;
+        for (let i = 0; i < 4; i++) {
+          while (fwd[i] > 0 && queue[i].length) {
+            queue[(i + dir) % 4].push(queue[i].shift());
+            fwd[i]--;
+            moved = true;
+          }
+        }
+      }
+      queue.forEach((q, i) => this._give(i, q));
+      const events = [{ type: 'pass', stage: CHARLESTON[s.stage].name, dir, received: queue }];
+      s.picks = [null, null, null, null];
+      s.stage++;
+      if (s.stage === 3) s.phase = 'vote';
+      else if (s.stage === 6) s.phase = 'courtesy';
+      return events;
+    }
+
+    // After the first Charleston, everyone votes; any "no" skips the second.
+    vote(seat, yes) {
+      const s = this.state;
+      if (s.phase !== 'vote') fail('There is no vote now.');
+      if (s.votes[seat] !== null) fail('You have already voted.');
+      s.votes[seat] = !!yes;
+      if (!s.votes.every((v) => v !== null)) return [];
+      const again = s.votes.every(Boolean);
+      s.phase = again ? 'charleston' : 'courtesy';
+      return [{ type: 'vote', again, votes: s.votes.slice() }];
+    }
+
+    // The courtesy pass: partners across offer zero to three tiles; each
+    // pair swaps as many as the smaller offer, from the start of each offer.
+    courtesy(seat, tiles) {
+      const s = this.state;
+      if (s.phase !== 'courtesy') fail('There is no courtesy pass now.');
+      if (s.picks[seat]) fail('You have already chosen.');
+      if (tiles.length > 3) fail('Offer at most three tiles.');
+      if (tiles.includes(JOKER)) fail('Jokers may not be passed.');
+      if (!this._holds(seat, tiles)) fail('You do not hold those tiles.');
+      s.picks[seat] = { tiles: tiles.slice(), blind: 0 };
+      if (!s.picks.every(Boolean)) return [];
+      const received = [[], [], [], []];
+      for (const [a, b] of [[0, 2], [1, 3]]) {
+        const n = Math.min(s.picks[a].tiles.length, s.picks[b].tiles.length);
+        const ta = s.picks[a].tiles.slice(0, n);
+        const tb = s.picks[b].tiles.slice(0, n);
+        this._take(a, ta); this._take(b, tb);
+        this._give(a, tb); this._give(b, ta);
+        received[a] = tb; received[b] = ta;
+      }
+      s.picks = [null, null, null, null];
+      s.phase = 'play';
+      return [{ type: 'courtesy', received }];
+    }
+
+    // ------------------------------------------------------------- turns
+    _myTurn(seat, step) {
+      const s = this.state;
+      if (s.phase !== 'play') fail(s.phase === 'claim' ? 'Wait for the discard to be claimed or passed.' : 'Play has not started.');
+      if (s.turn !== seat) fail('It is not your turn.');
+      if (step && s.step !== step) fail(step === 'draw' ? 'You have already drawn; discard a tile.' : 'Draw a tile first.');
+    }
+
+    draw(seat) {
+      this._myTurn(seat, 'draw');
+      const s = this.state;
+      if (!s.wall.length) return this._wallGame();
+      const k = s.wall.pop();
+      s.hands[seat][k]++;
+      s.step = 'discard';
+      s.drewThisTurn = true;
+      s.drawn = k;
+      return [{ type: 'draw', seat, kind: k }];
+    }
+
+    discard(seat, kind) {
+      this._myTurn(seat, 'discard');
+      const s = this.state;
+      if (!s.hands[seat][kind]) fail(`You do not hold a ${kindName(kind)}.`);
+      s.hands[seat][kind]--;
+      s.lastDiscard = { kind, by: seat };
+      s.drawn = null;
+      s.turns++;
+      s.phase = 'claim';
+      // A discarded Joker cannot be claimed, and dead hands claim nothing.
+      s.claims = [0, 1, 2, 3].map((i) => (i === seat || s.dead[i] || kind === JOKER ? 'pass' : null));
+      const events = [{ type: 'discard', seat, kind }];
+      if (s.claims.every((c) => c !== null)) events.push(...this._resolveClaims());
+      return events;
+    }
+
+    // Who may still answer the discard on the table.
+    waitingFor() {
+      const s = this.state;
+      return s.phase === 'claim' ? [0, 1, 2, 3].filter((i) => s.claims[i] === null) : [];
+    }
+
+    // claim(seat, { type: 'mahjong' }) or
+    // claim(seat, { type: 'expose', count, jokers }): count is the group's
+    // size with the discard; jokers how many Jokers to use (default: only
+    // as many as needed).
+    claim(seat, c) {
+      const s = this.state;
+      if (s.phase !== 'claim') fail('There is no discard to claim.');
+      if (s.claims[seat] !== null) fail(s.lastDiscard.by === seat ? 'You cannot claim your own discard.' : 'You have already answered this discard.');
+      const kind = s.lastDiscard.kind;
+      if (c.type === 'mahjong') {
+        if (!this.mahjongWith(seat, kind)) fail(`A ${kindName(kind)} does not complete a hand on the card for you.`);
+        s.claims[seat] = { type: 'mahjong' };
+      } else if (c.type === 'expose') {
+        s.claims[seat] = this._checkExpose(seat, kind, c.count, c.jokers);
+      } else fail('Claim for Mahjong or for an exposure.');
+      return this._maybeResolve();
+    }
+
+    passClaim(seat) {
+      const s = this.state;
+      if (s.phase !== 'claim') fail('There is no discard to pass on.');
+      if (s.claims[seat] !== null) return [];
+      s.claims[seat] = 'pass';
+      return this._maybeResolve();
+    }
+
+    _maybeResolve() {
+      return this.state.claims.every((c) => c !== null) ? this._resolveClaims() : [];
+    }
+
+    // The target the seat's hand would complete with this extra tile.
+    mahjongWith(seat, kind) {
+      const s = this.state;
+      if (s.dead[seat]) return null;
+      const h = s.hands[seat].slice();
+      h[kind]++;
+      return E.mahjongTarget(this.card, h, s.exposures[seat]);
+    }
+
+    // Checks an exposure call and returns the claim, or explains the problem.
+    _checkExpose(seat, kind, count, jokers) {
+      const s = this.state;
+      if (!Number.isInteger(count) || count < 3) fail('A discard can be claimed only for a pung, kong or quint, or for Mahjong.');
+      if (count > 6) fail('No group is that big.');
+      const h = s.hands[seat];
+      if (jokers === undefined || jokers === null) jokers = Math.max(0, count - 1 - h[kind]);
+      if (!Number.isInteger(jokers) || jokers < 0) fail('Use a whole number of Jokers.');
+      const naturals = count - 1 - jokers;
+      if (naturals < 0 || h[kind] < naturals || h[JOKER] < jokers) {
+        fail(`A ${groupName(count)} of ${kindName(kind)} needs ${count - 1} more from your hand (${kindName(kind)} or Jokers); you hold ${h[kind]} and ${h[JOKER]} Joker${h[JOKER] === 1 ? '' : 's'}.`);
+      }
+      const next = s.exposures[seat].concat([{ kind, count, jokers }]);
+      const fits = this.card.targets.some((t) => E.distance(t, E.emptyCounts(), next) !== Infinity);
+      if (!fits) {
+        fail(s.exposures[seat].length
+          ? `No hand on the card has a ${groupName(count)} of ${kindName(kind)} alongside your other exposures.`
+          : `No exposed hand on the card has a ${groupName(count)} of ${kindName(kind)}.`);
+      }
+      return { type: 'expose', count, jokers };
+    }
+
+    _resolveClaims() {
+      const s = this.state;
+      const { kind, by } = s.lastDiscard;
+      // Mahjong beats an exposure; otherwise the next in turn wins.
+      const order = [1, 2, 3].map((d) => (by + d) % 4);
+      const winner = order.find((i) => s.claims[i].type === 'mahjong') ??
+        order.find((i) => s.claims[i].type === 'expose');
+      const claims = s.claims;
+      s.claims = [null, null, null, null];
+      s.phase = 'play';
+      if (winner === undefined) {
+        s.floor.push(s.lastDiscard);
+        s.lastDiscard = null;
+        s.turn = right(by);
+        s.step = 'draw';
+        s.drewThisTurn = false;
+        if (!s.wall.length) return this._wallGame();
+        return this._checkDead();
+      }
+      s.lastDiscard = null;
+      if (claims[winner].type === 'mahjong') {
+        s.hands[winner][kind]++;
+        return this._win(winner, by);
+      }
+      const { count, jokers } = claims[winner];
+      s.hands[winner][kind] -= count - 1 - jokers;
+      s.hands[winner][JOKER] -= jokers;
+      s.exposures[winner].push({ kind, count, jokers, from: by });
+      s.turn = winner;
+      s.step = 'discard';
+      s.drewThisTurn = false;
+      return [{ type: 'expose', seat: winner, from: by, kind, count, jokers }, ...this._checkDead()];
+    }
+
+    // Swap a natural tile from your hand for a Joker in any exposure, on
+    // your turn before you discard.
+    swapJoker(seat, owner, index) {
+      this._myTurn(seat, 'discard');
+      const s = this.state;
+      const e = s.exposures[owner][index];
+      if (!e) fail('There is no such exposure.');
+      if (!e.jokers) fail('That exposure has no Joker.');
+      if (!s.hands[seat][e.kind]) fail(`You need a ${kindName(e.kind)} to swap for that Joker.`);
+      s.hands[seat][e.kind]--;
+      s.hands[seat][JOKER]++;
+      e.jokers--;
+      return [{ type: 'swap', seat, owner, index, kind: e.kind }];
+    }
+
+    // Every Joker the seat could swap for now: [{ owner, index, kind }].
+    swapsFor(seat) {
+      const out = [];
+      this.state.exposures.forEach((exp, owner) => exp.forEach((e, index) => {
+        if (e.jokers && this.state.hands[seat][e.kind]) out.push({ owner, index, kind: e.kind });
+      }));
+      return out;
+    }
+
+    // Declare Mahjong with the 14 tiles you hold, on your turn.
+    declareMahjong(seat) {
+      this._myTurn(seat, 'discard');
+      const s = this.state;
+      if (s.dead[seat]) fail('A dead hand cannot go Mahjong.');
+      if (!E.mahjongTarget(this.card, s.hands[seat], s.exposures[seat])) fail('Your tiles do not make a hand on the card yet.');
+      return this._win(seat, s.drewThisTurn ? null : this._lastCalledFrom(seat));
+    }
+
+    _lastCalledFrom(seat) {
+      const exp = this.state.exposures[seat];
+      return exp.length ? exp[exp.length - 1].from : null;
+    }
+
+    _win(seat, discarder) {
+      const s = this.state;
+      const target = E.mahjongTarget(this.card, s.hands[seat], s.exposures[seat]);
+      const selfDrawn = discarder === null;
+      const sc = E.score(target, s.hands[seat], s.exposures[seat], { selfDrawn });
+      const payments = [0, 0, 0, 0];
+      for (let i = 0; i < 4; i++) {
+        if (i === seat) continue;
+        const pay = i === discarder ? sc.fromDiscarder : sc.fromOthers;
+        payments[i] -= pay;
+        payments[seat] += pay;
+      }
+      s.phase = 'over';
+      s.result = { winner: seat, discarder, selfDrawn, hand: target.hand.id, target: target.key,
+        jokerless: sc.jokerless, base: sc.base, payments };
+      return [{ type: 'mahjong', ...s.result }];
+    }
+
+    _wallGame() {
+      const s = this.state;
+      s.phase = 'over';
+      s.result = { winner: null, wallGame: true, payments: [0, 0, 0, 0] };
+      return [{ type: 'wallgame' }];
+    }
+
+    // A hand is dead once its exposures fit no card hand that the tiles
+    // anyone can see still allow. Dead hands keep playing but cannot win.
+    _checkDead() {
+      const s = this.state;
+      const events = [];
+      const unseen = this.unseen(null);
+      const zero = E.emptyCounts();
+      for (let i = 0; i < 4; i++) {
+        if (s.dead[i] || !s.exposures[i].length) continue;
+        const alive = this.card.targets.some((t) => E.possible(t, zero, s.exposures[i], unseen));
+        if (!alive) { s.dead[i] = true; events.push({ type: 'dead', seat: i }); }
+      }
+      return events;
+    }
+
+    // Call after every discard settles, too: tiles going to the floor can
+    // kill a hand.
+    checkDead() { return this._checkDead(); }
+
+    // Sanity check used by tests: all 152 tiles are somewhere.
+    tileTotal() {
+      const s = this.state;
+      let n = s.wall.length + s.floor.length + (s.lastDiscard ? 1 : 0);
+      for (const h of s.hands) n += E.sumCounts(h);
+      for (const exp of s.exposures) for (const e of exp) n += e.count;
+      return n;
+    }
+  }
+
+  return { Game, RuleError, CHARLESTON, groupName, right };
+});
+</script>
+<!-- END engine/mahjong-game.js -->
+<!-- BEGIN engine/mahjong-bot.js -->
+<script>
+// Bot players for American Mahjong, and the reasoning the Coach shares.
+// A bot plays toward the card hands nearest its tiles, keeps what those
+// hands need, passes and discards the rest, avoids feeding an exposed
+// opponent, and calls a discard when exposing gets it closer.
+// Bots see only what a player could: their own hand and the table.
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) {
+    module.exports = factory(require('./mahjong-engine.js'), require('./mahjong-game.js'));
+  } else root.MahjongBot = factory(root.MahjongEngine, root.MahjongGame);
+})(typeof self !== 'undefined' ? self : this, function (E, G) {
+  'use strict';
+
+  const { JOKER, NUM_KINDS, sumCounts } = E;
+  // Tunable from tools/sim.mjs with --set NAME=value.
+  const S = {
+    NEAR: 1,          // targets this much farther than the best still count
+    MAX_NEAR: 80,     // and at most this many of them
+    CALL_WITHIN: 6,   // expose only when the hand is then this close
+    VOTE_STOP: 3,     // vote against a second Charleston this close
+    DANGER: 2,        // how much to fear feeding an exposed opponent
+    VALUE: 1,         // how much a hand's value counts in choosing targets
+    FIXED: 1,         // discount for each missing single or pair tile
+    // Human-sized mistakes, all off at full strength:
+    NOISE: 0,         // random doubt added to each tile's keep score
+    CALL_MISS: 0,     // chance of letting a useful exposure call go by
+    SWAP_MISS: 0,     // chance of overlooking a useful Joker swap
+    MAHJONG_MISS: 0,  // chance of not noticing a discard completes the hand
+  };
+
+  // Difficulty levels for bot seats. Hard is full strength, the level the
+  // Coach always plays at. Normal and Easy keep fewer hands in mind, value
+  // tiles less precisely, and miss some calls and swaps.
+  const LEVELS = {
+    easy: { NEAR: 0, MAX_NEAR: 3, FIXED: 0, NOISE: 1.0, CALL_MISS: 0.5, SWAP_MISS: 0.6, MAHJONG_MISS: 0.2 },
+    normal: { NEAR: 0, MAX_NEAR: 4, FIXED: 0, NOISE: 0.5, CALL_MISS: 0.35, SWAP_MISS: 0.4, MAHJONG_MISS: 0 },
+    hard: {},
+  };
+  const DEFAULT_LEVEL = 'normal';
+  // Per-seat overrides, for trying a change against standard bots.
+  const seatSettings = [null, null, null, null];
+  const cfg = (seat) => seatSettings[seat] || S;
+
+  // Put a seat at a difficulty level ('easy', 'normal', 'hard'), or back
+  // to full strength with null.
+  function setLevel(seat, level) {
+    if (level && !LEVELS[level]) throw new Error(`no level ${level}`);
+    seatSettings[seat] = level ? { ...S, ...LEVELS[level] } : null;
+  }
+
+  // A repeatable chance in [0, 1) for a seat's decision, drawn from the
+  // game state itself, so a saved game replays the same and a seeded game
+  // plays the same every time.
+  function chance(game, seat, salt) {
+    const s = game.state;
+    let h = 2166136261 ^ (seat + 1);
+    const mix = (x) => { h ^= x & 0xffffffff; h = Math.imul(h, 16777619); };
+    mix(s.turns); mix(s.wall.length); mix(s.stage); mix(s.floor.length); mix(s.dealer);
+    for (const n of s.hands[seat]) mix(n);
+    for (let i = 0; i < salt.length; i++) mix(salt.charCodeAt(i));
+    h ^= h >>> 13; h = Math.imul(h, 0x5bd1e995); h ^= h >>> 15;
+    return (h >>> 0) / 4294967296;
+  }
+
+  // The card targets still open to a hand, nearest first.
+  function rank(game, seat, counts, exposures) {
+    const unseen = game.unseen(seat);
+    let ranked = E.rankTargets(game.card, counts, exposures, { unseen });
+    if (!ranked.length) ranked = E.rankTargets(game.card, counts, exposures);
+    return ranked;
+  }
+
+  // How much the hand wants to keep one tile of each kind: the share of
+  // its near targets (weighted toward the nearest and most valuable) that
+  // would move farther away if one of that kind left the hand.
+  function keepScores(game, seat, counts, exposures, ranked) {
+    const keep = new Array(NUM_KINDS).fill(0);
+    if (!ranked.length) return keep;
+    const best = ranked[0].distance;
+    const near = ranked.filter((r) => r.distance <= best + cfg(seat).NEAR).slice(0, cfg(seat).MAX_NEAR);
+    let total = 0;
+    for (const r of near) {
+      const c = cfg(seat);
+      let w = (r.distance === best ? 3 : 1) * (1 + c.VALUE * r.hand.value / 100);
+      if (c.FIXED) w *= Math.exp(-c.FIXED * E.missingFixed(r.target, counts, exposures));
+      total += w;
+      const spare = E.spareTiles(r.target, counts, exposures);
+      for (let k = 0; k < NUM_KINDS; k++) if (counts[k] && !spare[k]) keep[k] += w;
+    }
+    for (let k = 0; k < NUM_KINDS; k++) keep[k] /= total;
+    return keep;
+  }
+
+  // How likely a discard is to give an exposed opponent Mahjong or a call:
+  // for each live opponent with exposures, the share of the card hands
+  // their exposures still allow that need the tile, weighted by how much of
+  // their hand is already on the table.
+  function danger(game, seat) {
+    const s = game.state;
+    const out = new Array(NUM_KINDS).fill(0);
+    const unseen = game.unseen(null);
+    const zero = E.emptyCounts();
+    for (let o = 0; o < 4; o++) {
+      if (o === seat || s.dead[o] || !s.exposures[o].length) continue;
+      const shown = s.exposures[o].reduce((n, e) => n + e.count, 0);
+      const weight = (shown / 14) ** 2 * cfg(seat).DANGER;
+      const fits = game.card.targets.filter((t) => E.possible(t, zero, s.exposures[o], unseen));
+      if (!fits.length) continue;
+      const needs = new Array(NUM_KINDS).fill(0);
+      for (const t of fits) {
+        const left = t.need.slice();
+        for (const e of s.exposures[o]) left[e.kind] -= e.count;
+        for (const k of t.kinds) if (left[k] > 0) needs[k]++;
+      }
+      for (let k = 0; k < NUM_KINDS; k++) out[k] += weight * needs[k] / fits.length;
+    }
+    return out;
+  }
+
+  // Lower is a better tile to let go. Jokers go last.
+  function letGoScores(game, seat, counts, exposures, withDanger) {
+    const ranked = rank(game, seat, counts, exposures);
+    const keep = keepScores(game, seat, counts, exposures, ranked);
+    const risk = withDanger ? danger(game, seat) : null;
+    const unseen = game.unseen(seat);
+    return keep.map((v, k) => {
+      if (!counts[k]) return Infinity;
+      let score = v;
+      if (risk) score += risk[k];
+      const noise = cfg(seat).NOISE;
+      if (noise && k !== JOKER) score += noise * chance(game, seat, `n${k}:${sumCounts(counts)}`);
+      if (k === JOKER) score += 2;
+      // Between equals, let go of tiles others are less likely to want:
+      // ones with fewer copies still out.
+      score += unseen[k] * 0.001;
+      return score;
+    });
+  }
+
+  function argmin(scores, skip) {
+    let best = -1;
+    for (let k = 0; k < scores.length; k++) {
+      if (skip && skip(k)) continue;
+      if (scores[k] === Infinity) continue;
+      if (best < 0 || scores[k] < scores[best]) best = k;
+    }
+    return best;
+  }
+
+  // Pick `n` tiles to let go of, one at a time, rethinking after each.
+  function pickTiles(game, seat, n, { jokers = false, maxKeep = Infinity } = {}) {
+    const counts = game.hand(seat).slice();
+    const exposures = game.state.exposures[seat];
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      const sc = letGoScores(game, seat, counts, exposures, false);
+      const k = argmin(sc, (x) => !jokers && x === JOKER);
+      if (k < 0 || sc[k] > maxKeep) break;
+      out.push(k);
+      counts[k]--;
+    }
+    return out;
+  }
+
+  // ------------------------------------------------------------ decisions
+  function choosePass(game, seat) {
+    const stage = game.charlestonStage();
+    if (!stage.blind) return { tiles: pickTiles(game, seat, 3), blind: 0 };
+    // On a blind pass, pass on unseen tiles instead of giving up ones the
+    // hand wants.
+    const tiles = pickTiles(game, seat, 3, { maxKeep: 0.34 });
+    return { tiles, blind: 3 - tiles.length };
+  }
+
+  function chooseVote(game, seat) {
+    const ranked = rank(game, seat, game.hand(seat), []);
+    return !ranked.length || ranked[0].distance > cfg(seat).VOTE_STOP;
+  }
+
+  function chooseCourtesy(game, seat) {
+    return pickTiles(game, seat, 3, { maxKeep: 0.05 });
+  }
+
+  function bestDistance(game, seat, counts, exposures) {
+    const r = rank(game, seat, counts, exposures);
+    return r.length ? r[0].distance : Infinity;
+  }
+
+  // Answer the discard on the table: a claim, or null to pass.
+  function chooseClaim(game, seat) {
+    const s = game.state;
+    const kind = s.lastDiscard.kind;
+    const c = cfg(seat);
+    if (game.mahjongWith(seat, kind)) {
+      return c.MAHJONG_MISS && chance(game, seat, 'mj') < c.MAHJONG_MISS ? null : { type: 'mahjong' };
+    }
+    if (s.dead[seat] || kind === JOKER) return null;
+    const h = game.hand(seat);
+    const exps = s.exposures[seat];
+    const now = bestDistance(game, seat, h, exps);
+    let best = null;
+    for (let count = 3; count <= 6; count++) {
+      const needed = count - 1;
+      if (h[kind] + h[JOKER] < needed) break;
+      const jokers = Math.max(0, needed - h[kind]);
+      const h2 = h.slice();
+      h2[kind] -= needed - jokers;
+      h2[JOKER] -= jokers;
+      const exps2 = exps.concat([{ kind, count, jokers }]);
+      const d = bestDistance(game, seat, h2, exps2);
+      if (d === Infinity || d >= now || d > c.CALL_WITHIN) continue;
+      if (!best || d < best.d) best = { d, claim: { type: 'expose', count, jokers } };
+    }
+    if (best && c.CALL_MISS && chance(game, seat, 'call') < c.CALL_MISS) return null;
+    return best ? best.claim : null;
+  }
+
+  // On the bot's turn after drawing (or calling): Mahjong, a Joker swap,
+  // or a discard. Call again after a swap.
+  function chooseTurn(game, seat) {
+    const s = game.state;
+    const h = game.hand(seat);
+    const exps = s.exposures[seat];
+    if (!s.dead[seat] && E.mahjongTarget(game.card, h, exps)) return { type: 'mahjong' };
+    const before = bestDistance(game, seat, h, exps);
+    const miss = cfg(seat).SWAP_MISS;
+    for (const sw of game.swapsFor(seat)) {
+      if (miss && chance(game, seat, `swap${sw.owner}:${sw.index}`) < miss) continue;
+      const h2 = h.slice();
+      h2[sw.kind]--;
+      h2[JOKER]++;
+      if (bestDistance(game, seat, h2, exps) <= before) return { type: 'swap', owner: sw.owner, index: sw.index };
+    }
+    return { type: 'discard', kind: chooseDiscard(game, seat) };
+  }
+
+  function chooseDiscard(game, seat) {
+    const sc = letGoScores(game, seat, game.hand(seat), game.state.exposures[seat], true);
+    return argmin(sc);
+  }
+
+  // ---------------------------------------------------------------- driving
+  // The seats that must act before the game can move on.
+  function waiting(game) {
+    const s = game.state;
+    switch (s.phase) {
+      case 'charleston':
+      case 'courtesy': return [0, 1, 2, 3].filter((i) => !s.picks[i]);
+      case 'vote': return [0, 1, 2, 3].filter((i) => s.votes[i] === null);
+      case 'play': return [s.turn];
+      case 'claim': return game.waitingFor();
+      default: return [];
+    }
+  }
+
+  // Let the bot in `seat` take its next action. Returns the events.
+  function act(game, seat) {
+    const s = game.state;
+    switch (s.phase) {
+      case 'charleston': { const p = choosePass(game, seat); return game.pass(seat, p.tiles, p.blind); }
+      case 'vote': return game.vote(seat, chooseVote(game, seat));
+      case 'courtesy': return game.courtesy(seat, chooseCourtesy(game, seat));
+      case 'claim': {
+        const c = chooseClaim(game, seat);
+        return c ? game.claim(seat, c) : game.passClaim(seat);
+      }
+      case 'play': {
+        if (s.step === 'draw') return game.draw(seat);
+        const t = chooseTurn(game, seat);
+        if (t.type === 'mahjong') return game.declareMahjong(seat);
+        if (t.type === 'swap') return game.swapJoker(seat, t.owner, t.index);
+        return game.discard(seat, t.kind);
+      }
+      default: return [];
+    }
+  }
+
+  // Play a whole game with bots in every seat (for tests and simulation).
+  function playOut(game, onEvents) {
+    let guard = 0;
+    while (game.phase !== 'over') {
+      for (const seat of waiting(game)) {
+        const ev = act(game, seat);
+        if (onEvents && ev.length) onEvents(ev);
+        if (game.phase === 'over') break;
+      }
+      if (++guard > 5000) throw new Error('game did not finish');
+    }
+    return game.state.result;
+  }
+
+  return {
+    rank, keepScores, danger, letGoScores, pickTiles,
+    choosePass, chooseVote, chooseCourtesy, chooseClaim, chooseTurn, chooseDiscard,
+    waiting, act, playOut,
+    settings: S, seatSettings, LEVELS, DEFAULT_LEVEL, setLevel, chance,
+  };
+});
+</script>
+<!-- END engine/mahjong-bot.js -->
+<!-- BEGIN engine/mahjong-coach.js -->
+<script>
+// The Coach: says what the bots' reasoning would do in the player's seat,
+// and why, in plain words; reviews the move the player is about to make;
+// and lays out the player's nearest card hands tile by tile for the card
+// panel. It sees only what the player can: their hand and the table.
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) {
+    module.exports = factory(require('./mahjong-engine.js'), require('./mahjong-game.js'), require('./mahjong-bot.js'));
+  } else root.MahjongCoach = factory(root.MahjongEngine, root.MahjongGame, root.MahjongBot);
+})(typeof self !== 'undefined' ? self : this, function (E, G, Bot) {
+  'use strict';
+
+  const { JOKER, NUM_KINDS, kindName } = E;
+  const WIND_NAMES = ['East', 'South', 'West', 'North'];
+
+  // The seat's wind this game: the dealer is East, then South to East's
+  // right, and so on.
+  const seatWind = (game, seat) => WIND_NAMES[(seat - game.state.dealer + 4) % 4];
+  const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  const away = (d) => (d === 0 ? 'complete' : `${plural(d, 'tile')} away`);
+  const handLabel = (hand) => `${hand.name} (${hand.text})`;
+  const listOf = (items) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`);
+
+  // ----------------------------------------------------------- hand detail
+  // A target laid out group by group against a hand: for each group, how
+  // many of its tiles are exposed, held as naturals, covered by Jokers, or
+  // still missing. Naturals go to singles and pairs first, since Jokers
+  // cannot stand in there; then Jokers fill the bigger groups.
+  function targetDetail(target, counts, exposures) {
+    const groups = target.groups.map((g) => ({ kind: g.kind, count: g.count, jokersOk: g.jokers,
+      exposed: false, naturals: 0, jokers: 0, missing: 0 }));
+    for (const e of exposures || []) {
+      const g = groups.find((x) => !x.exposed && x.jokersOk && x.kind === e.kind && x.count === e.count);
+      if (!g) return null;
+      g.exposed = true;
+      g.jokers = e.jokers;
+      g.naturals = e.count - e.jokers;
+    }
+    const avail = counts.slice();
+    const open = groups.filter((g) => !g.exposed);
+    for (const pass of [false, true]) {
+      for (const g of open) {
+        if (g.jokersOk !== pass) continue;
+        g.naturals = Math.min(g.count, avail[g.kind]);
+        avail[g.kind] -= g.naturals;
+      }
+    }
+    for (const g of open) {
+      const short = g.count - g.naturals;
+      if (g.jokersOk) {
+        g.jokers = Math.min(short, avail[JOKER]);
+        avail[JOKER] -= g.jokers;
+      }
+      g.missing = short - g.jokers;
+    }
+    const distance = open.reduce((n, g) => n + g.missing, 0);
+    return { target, hand: target.hand, groups, distance };
+  }
+
+  // What a target still needs, in words: "8 Dot x2 (or Jokers), Flower".
+  function missingText(detail) {
+    const parts = [];
+    for (const g of detail.groups) {
+      if (!g.missing) continue;
+      parts.push(`${kindName(g.kind)}${g.missing > 1 ? ` x${g.missing}` : ''}${g.jokersOk ? ' (or Jokers)' : ''}`);
+    }
+    return parts.join(', ');
+  }
+
+  // The player's nearest card hands, one target per card line, laid out.
+  function nearestHands(game, seat, n = 3) {
+    const s = game.state;
+    const counts = game.hand(seat);
+    const ranked = E.rankHands(game.card, counts, s.exposures[seat], { unseen: game.unseen(seat), limit: n });
+    return ranked.map((r) => targetDetail(r.target, counts, s.exposures[seat]));
+  }
+
+  const bestDistance = (game, seat, counts, exposures) => {
+    const r = Bot.rank(game, seat, counts, exposures);
+    return r.length ? r[0].distance : Infinity;
+  };
+
+  function nearestSummary(game, seat, counts = game.hand(seat), exposures = game.state.exposures[seat]) {
+    const r = E.rankHands(game.card, counts, exposures, { unseen: game.unseen(seat), limit: 2 });
+    return r.map((x) => `${x.hand.name}, ${away(x.distance)}`).join('; ');
+  }
+
+  // --------------------------------------------------------------- advice
+  // What the Coach would do now: { action, text } or null when the seat has
+  // nothing to decide. action has the same shape the game takes.
+  function advise(game, seat) {
+    const s = game.state;
+    switch (s.phase) {
+      case 'charleston': {
+        if (s.picks[seat]) return null;
+        const p = Bot.choosePass(game, seat);
+        const names = p.tiles.map(kindName);
+        let text = p.tiles.length
+          ? `Pass ${listOf(names)}: your nearest hands have the least use for ${p.tiles.length === 1 ? 'it' : 'them'}.`
+          : '';
+        if (p.blind) text += `${text ? ' ' : ''}Pass ${plural(p.blind, 'tile')} blind, so you keep the tiles your hands need.`;
+        return { action: { type: 'pass', tiles: p.tiles, blind: p.blind }, text: `${text} Nearest: ${nearestSummary(game, seat)}.` };
+      }
+      case 'vote': {
+        if (s.votes[seat] !== null) return null;
+        const yes = Bot.chooseVote(game, seat);
+        const d = bestDistance(game, seat, game.hand(seat), []);
+        return { action: { type: 'vote', yes },
+          text: yes
+            ? `Yes: your nearest hand is ${away(d)}, so three more passes are worth it.`
+            : `No: you are already ${away(d)} (${nearestSummary(game, seat)}); stop here and keep your tiles.` };
+      }
+      case 'courtesy': {
+        if (s.picks[seat]) return null;
+        const tiles = Bot.chooseCourtesy(game, seat);
+        return { action: { type: 'courtesy', tiles },
+          text: tiles.length
+            ? `Offer ${listOf(tiles.map(kindName))} across: none of your nearest hands need ${tiles.length === 1 ? 'it' : 'them'}.`
+            : 'Offer nothing: every tile you hold helps one of your nearest hands.' };
+      }
+      case 'claim': {
+        if (s.claims[seat] !== null) return null;
+        return adviseClaim(game, seat);
+      }
+      case 'play': {
+        if (s.turn !== seat) return null;
+        if (s.step === 'draw') return { action: { type: 'draw' }, text: 'Draw a tile from the wall.' };
+        return adviseTurn(game, seat);
+      }
+      default: return null;
+    }
+  }
+
+  function adviseClaim(game, seat) {
+    const s = game.state;
+    const kind = s.lastDiscard.kind;
+    const from = seatWind(game, s.lastDiscard.by);
+    const c = Bot.chooseClaim(game, seat);
+    if (c && c.type === 'mahjong') {
+      const t = game.mahjongWith(seat, kind);
+      return { action: c, text: `Call Mahjong! ${from}'s ${kindName(kind)} completes ${handLabel(t.hand)}.` };
+    }
+    const h = game.hand(seat);
+    const now = bestDistance(game, seat, h, s.exposures[seat]);
+    if (c) {
+      const h2 = h.slice();
+      h2[kind] -= c.count - 1 - c.jokers;
+      h2[JOKER] -= c.jokers;
+      const exps2 = s.exposures[seat].concat([{ kind, count: c.count, jokers: c.jokers }]);
+      const after = bestDistance(game, seat, h2, exps2);
+      return { action: c,
+        text: `Call ${from}'s ${kindName(kind)} for a ${G.groupName(c.count)}${c.jokers ? ` with ${plural(c.jokers, 'Joker')}` : ''}: it takes you from ${away(now)} to ${away(after)} (${nearestSummary(game, seat, h2, exps2)}).` };
+    }
+    let why = 'none of your nearest hands needs it';
+    if (kind === JOKER) why = 'a discarded Joker cannot be claimed';
+    else if (s.dead[seat]) why = 'your hand is dead';
+    else if (h[kind] + h[JOKER] >= 2) why = 'exposing it would not bring you closer, and would tell the table what you are making';
+    return { action: { type: 'pass' }, text: `Let ${from}'s ${kindName(kind)} go: ${why}.` };
+  }
+
+  function adviseTurn(game, seat) {
+    const s = game.state;
+    const t = Bot.chooseTurn(game, seat);
+    if (t.type === 'mahjong') {
+      const target = E.mahjongTarget(game.card, game.hand(seat), s.exposures[seat]);
+      return { action: t, text: `Declare Mahjong: you hold ${handLabel(target.hand)}.` };
+    }
+    if (t.type === 'swap') {
+      const e = s.exposures[t.owner][t.index];
+      const whose = t.owner === seat ? 'your own' : `${seatWind(game, t.owner)}'s`;
+      return { action: t,
+        text: `Swap your ${kindName(e.kind)} for the Joker in ${whose} ${G.groupName(e.count)}: a Joker can stand in for any tile in your pungs, kongs and quints.` };
+    }
+    return { action: t, text: discardReason(game, seat, t.kind) };
+  }
+
+  function discardReason(game, seat, kind) {
+    const s = game.state;
+    const counts = game.hand(seat);
+    const after = counts.slice();
+    after[kind]--;
+    const before = bestDistance(game, seat, counts, s.exposures[seat]);
+    const d = bestDistance(game, seat, after, s.exposures[seat]);
+    const name = kindName(kind);
+    let why;
+    if (kind === JOKER) why = 'every other tile matters more, and nobody can claim a Joker';
+    else if (d <= before) why = 'none of your nearest hands needs it';
+    else why = `it costs the least: your nearest hand goes from ${away(before)} to ${away(d)}`;
+    return `Discard ${name}: ${why}. Nearest: ${nearestSummary(game, seat)}.`;
+  }
+
+  // ---------------------------------------------------------------- review
+  // Compare the move the player has staged with the Coach's. Returns
+  // { better: bool, text }: better is true when the Coach would do
+  // something else that it rates clearly higher.
+  function review(game, seat, move) {
+    const advice = advise(game, seat);
+    if (!advice) return null;
+    const s = game.state;
+    if (move.type === 'discard' && advice.action.type === 'discard') {
+      if (move.kind === advice.action.kind) return { better: false, text: 'Good discard.' };
+      const sc = Bot.letGoScores(game, seat, game.hand(seat), s.exposures[seat], true);
+      if (sc[move.kind] <= sc[advice.action.kind] + 0.05) return { better: false, text: 'That discard is as good as any.' };
+      const counts = game.hand(seat);
+      const mine = counts.slice(); mine[move.kind]--;
+      const theirs = counts.slice(); theirs[advice.action.kind]--;
+      const dMine = bestDistance(game, seat, mine, s.exposures[seat]);
+      const dTheirs = bestDistance(game, seat, theirs, s.exposures[seat]);
+      const risk = Bot.danger(game, seat);
+      let why;
+      if (dMine > dTheirs) why = `it leaves you ${away(dMine)} instead of ${away(dTheirs)}`;
+      else if (risk[move.kind] > risk[advice.action.kind] + 0.05) why = 'an exposed hand at the table could use it';
+      else why = 'more of your nearest hands use it';
+      return { better: true, text: `Keep ${kindName(move.kind)}: ${why}. ${advice.text}` };
+    }
+    if (move.type === 'discard' && advice.action.type !== 'discard') return { better: true, text: advice.text };
+    if (move.type === 'pass' && advice.action.type === 'pass') {
+      const keep = Bot.keepScores(game, seat, game.hand(seat), [], Bot.rank(game, seat, game.hand(seat), []));
+      const wanted = move.tiles.filter((k) => keep[k] > 0.34);
+      if (!wanted.length) return { better: false, text: 'Good pass.' };
+      return { better: true, text: `Your nearest hands use ${listOf([...new Set(wanted)].map(kindName))}. ${advice.text}` };
+    }
+    if (move.type === 'claim' || move.type === 'pass-claim') {
+      const coachClaims = advice.action.type !== 'pass';
+      const playerClaims = move.type === 'claim';
+      if (coachClaims === playerClaims) return { better: false, text: 'Agreed.' };
+      return { better: true, text: advice.text };
+    }
+    return { better: false, text: advice.text };
+  }
+
+  return { seatWind, targetDetail, missingText, nearestHands, advise, review, WIND_NAMES };
+});
+</script>
+<!-- END engine/mahjong-coach.js -->
+</head>
+<body>
+<div id="hud">
+  <span>POINTS <b id="score">0</b></span>
+  <span class="dim">GAME <b id="game-label">1</b> OF <span id="game-count">4</span> · <span id="level-label">NORMAL</span></span>
+  <span class="dim">BEST <span id="best">—</span></span>
+</div>
+
+<div id="table-panel" class="panel">
+  <h2>TABLE</h2>
+  <table><tbody id="table-body"></tbody></table>
+  <div class="meta dim" id="table-meta"></div>
+</div>
+
+<div id="near-panel" class="panel">
+  <h2 id="near-title">YOUR NEAREST HANDS</h2>
+  <div id="near-body"></div>
+</div>
+
+<div id="log-panel" class="panel"></div>
+
+<div id="bar" class="panel">
+  <div id="prompt"></div>
+  <div id="buttons"></div>
+</div>
+
+<div id="coach">
+  <div id="bulb" title="Coach"><svg viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 0-4 12.7V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.3A7 7 0 0 0 12 2zm-3 18h6v1a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-1z"/></svg></div>
+  <span id="coach-label"></span>
+</div>
+<div id="coach-tip"></div>
+
+<div id="title" class="screen show"><div>
+  <h1>AMERICAN MAHJONG</h1>
+  <p>Pass in the Charleston, call discards, swap for Jokers, and be first to make a hand on the card.</p>
+  <p>You play against three bots. The <span class="key">Coach</span> plays at full strength and explains every move.</p>
+  <div class="levels" id="level-buttons"></div>
+  <p class="dim">Bots: <span class="key">1</span> Easy · <span class="key">2</span> Normal · <span class="key">3</span> Hard</p>
+  <p id="title-start"><span class="key">Space</span> to start</p>
+  <p class="dim">? for all controls</p>
+</div></div>
+
+<div id="paused" class="screen"><div>
+  <h1>PAUSED</h1>
+  <p>Press <span class="key">Esc</span> to resume</p>
+  <p class="leave">Press <span class="key">Q</span> to go back to Game Vibes</p>
+</div></div>
+
+<div id="over" class="screen"><div>
+  <h1 id="over-title">MATCH OVER</h1>
+  <p id="over-detail"></p>
+  <p id="over-best" class="key"></p>
+  <p>Press <span class="key">Space</span> to play a new match</p>
+</div></div>
+
+<div id="help" class="screen"><div>
+  <h1>CONTROLS</h1>
+  <table>
+    <tr><td class="key">← → / A D</td><td>Move along your rack</td></tr>
+    <tr><td class="key">Space / Enter / click</td><td>Choose a tile (choose a chosen tile again to discard it)</td></tr>
+    <tr><td class="key">X</td><td>Pass the chosen tiles, or discard</td></tr>
+    <tr><td class="key">B</td><td>Blind pass: pass the chosen tiles and the rest unseen</td></tr>
+    <tr><td class="key">Y / N</td><td>Second Charleston yes or no; N also lets a discard go</td></tr>
+    <tr><td class="key">C · 3 4 5</td><td>Call the discard (for a pung, kong or quint)</td></tr>
+    <tr><td class="key">O</td><td>Mahjong</td></tr>
+    <tr><td class="key">J</td><td>Swap a tile for a Joker in an exposure</td></tr>
+    <tr><td class="key">K</td><td>Show the whole card</td></tr>
+    <tr><td class="key">H</td><td>Coach on or off</td></tr>
+    <tr><td class="key">Esc / P</td><td>Pause, resume, back to all games</td></tr>
+    <tr><td class="key">M</td><td>Sound on or off</td></tr>
+    <tr><td class="key">?</td><td>This help</td></tr>
+  </table>
+  <p class="dim">Press any key to close</p>
+</div></div>
+
+<div id="fullcard" class="screen"><div>
+  <h1>THE CARD</h1>
+  <p class="dim">X may be exposed, C must stay concealed. a, b, c are any three different suits; shown here in Bams, Craks and Dots. Press <span class="key">K</span> to close.</p>
+  <div id="fullcard-body"></div>
+</div></div>
+
+<div id="scorecard" class="screen"><div>
+  <h1 id="sc-title">MAHJONG</h1>
+  <p id="sc-sub" class="dim"></p>
+  <div class="tiles" id="sc-tiles"></div>
+  <table id="score-table"><thead><tr><th></th><th>This game</th><th>Match</th></tr></thead><tbody id="sc-body"></tbody></table>
+  <p style="margin-top:16px"><button class="ui primary" id="sc-next">Next game · Space</button></p>
+</div></div>
+
+<script type="module">
+// Hosted on its own (GitHub Pages), there is no Game Vibes folder above the
+// page, so load the copy of three.min.js that sits beside it instead.
+if (!globalThis.THREE) {
+  await new Promise((resolve, reject) => {
+    const script = Object.assign(document.createElement('script'), { src: 'three.min.js', onload: resolve, onerror: reject });
+    document.head.append(script);
+  });
+}
+
+// =============================================================================
+// SETTINGS — change these.
+// NAME namespaces saved data. PALETTE is the desktop's theme, which Game Vibes hands the game
+// as it opens; the colours written here only stand in without one, so leave them and take
+// every colour in the game from PALETTE.
+// =============================================================================
+const NAME = 'american-mahjong';
+const FALLBACK_DARK = {
+  mode: 'dark',
+  background: '#1a1b26', foreground: '#a9b1d6', accent: '#7aa2f7', muted: '#414868',
+  red: '#f7768e', green: '#9ece6a', yellow: '#e0af68', blue: '#7aa2f7', magenta: '#ad8ee6', cyan: '#449dab', orange: '#eb927b',
+};
+const FALLBACK_LIGHT = {
+  mode: 'light',
+  background: '#f7f1e3', foreground: '#2a2f4a', accent: '#2a78b0', muted: '#5d6b7d',
+  red: '#c43a2a', green: '#46782b', yellow: '#8f6600', blue: '#2470b0', magenta: '#8a5a9e', cyan: '#157682', orange: '#b44b1a',
+};
+const prefersLight = globalThis.matchMedia?.('(prefers-color-scheme: light)')?.matches ?? false;
+const PALETTE = themed(prefersLight ? FALLBACK_LIGHT : FALLBACK_DARK);
+const BEST_IS = 'higher';
+const formatScore = value => Math.round(value).toLocaleString();
+const KEY_REPEAT = true;                  // held arrows repeat, for moving along the rack
+
+// =============================================================================
+// THE FRAME, PART ONE: what the game builds on. Keep it; change only ACTIONS, the camera,
+// the lights and the fog. The game may use: renderer, scene, camera, sun, fitCamera, saved,
+// FIXED_SEED, random, isHeld, wasPressed, pointer, wasClicked, pick, pickPlane, sound, noise,
+// score, best, state, shake, $. Names starting with _ are the frame's alone.
+// =============================================================================
+
+// omarchy-games-vibes-launch opens the game as index.html#palette=<the current theme as JSON>, and
+// `omarchy agent look page --theme` does the same for another theme. #seed=1 replays the same round.
+function launchParam(name) {
+  return new URLSearchParams(location.hash.slice(1)).get(name);
+}
+
+function themed(fallback) {
+  let current = {};
+  try { current = JSON.parse(launchParam('palette') ?? '{}'); } catch {}
+  const palette = { ...fallback };
+  for (const key of Object.keys(fallback)) {
+    const value = current[key];
+    if (key === 'mode' ? value === 'light' || value === 'dark' : /^#[0-9a-f]{6}$/i.test(value ?? '')) palette[key] = value;
+  }
+  return palette;
+}
+
+for (const [key, value] of Object.entries(PALETTE)) document.documentElement.style.setProperty(`--${key}`, value);
+
+// Saved data. Storage can fail or hold junk; the game must still run.
+const saved = {
+  get(key, fallback) { try { const v = JSON.parse(localStorage.getItem(`omarchy-game:${NAME}:${key}`)); return v ?? fallback; } catch { return fallback; } },
+  set(key, value) { try { localStorage.setItem(`omarchy-game:${NAME}:${key}`, JSON.stringify(value)); } catch {} },
+  remove(key) { try { localStorage.removeItem(`omarchy-game:${NAME}:${key}`); } catch {} },
+};
+
+// Seeded randomness, so #seed=1 plays the same round on every run.
+const FIXED_SEED = launchParam('seed') !== null;
+let _seed = Number(launchParam('seed') ?? Date.now()) >>> 0;
+function random() {
+  _seed = (_seed + 0x6d2b79f5) >>> 0;
+  let t = Math.imul(_seed ^ (_seed >>> 15), _seed | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+
+// Without WebGL nothing can draw, so say so in the window rather than show a title screen that never starts.
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ antialias: true });
+} catch (error) {
+  for (const screen of document.querySelectorAll('.screen, #hud')) screen.remove();
+  document.body.insertAdjacentHTML('beforeend', '<div class="screen show"><div><h1>NO 3D</h1><p>This game needs WebGL, and the browser could not start it on this computer.</p><p class="dim"></p></div></div>');
+  document.querySelector('.screen .dim').textContent = error.message;
+  throw error;
+}
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(PALETTE.background);
+scene.fog = new THREE.Fog(PALETTE.background, 60, 120);
+
+const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 300);
+
+// Lit this way, a MeshStandardMaterial shows close to its PALETTE colour in dark and light themes alike.
+const _light = PALETTE.mode === 'light';
+scene.add(new THREE.HemisphereLight('#ffffff', PALETTE.background, _light ? 0.7 : 0.9));
+const sun = new THREE.DirectionalLight('#ffffff', _light ? 1.2 : 1.5);
+sun.position.set(6, 22, 12);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -18, right: 18, top: 18, bottom: -18, near: 1, far: 60 });
+scene.add(sun);
+
+// Aim the camera down at a width × depth area around target, tilted from the horizontal, and back it
+// off until all four corners of the area are inside the window with a margin. Call it from resized().
+function fitCamera(width, depth, { tilt = 0.9, target = [0, 0, 0], margin = 0.9 } = {}) {
+  const corners = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([x, z]) => new THREE.Vector3(target[0] + x * width / 2, target[1], target[2] + z * depth / 2));
+  const place = distance => {
+    camera.position.set(target[0], target[1] + distance * Math.sin(tilt), target[2] + distance * Math.cos(tilt));
+    camera.lookAt(...target);
+    camera.updateMatrixWorld();
+  };
+  const fits = () => corners.every(corner => {
+    if (corner.clone().applyMatrix4(camera.matrixWorldInverse).z >= 0) return false;   // behind the camera
+    const p = corner.clone().project(camera);
+    return Math.abs(p.x) <= margin && Math.abs(p.y) <= margin;
+  });
+  let near = 0.5, far = 1000;
+  for (let i = 0; i < 40; i++) {
+    const distance = (near + far) / 2;
+    place(distance);
+    if (fits()) far = distance; else near = distance;
+  }
+  place(far);
+}
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  if (typeof resized === 'function') resized();
+});
+
+// Keys. isHeld() is what is down now. wasPressed() is what went down since it was last asked: once per
+// frame for the screens, and once per simulation step inside update(), so a press is never lost or doubled.
+const ACTIONS = {
+  left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'], up: ['ArrowUp'], down: ['ArrowDown'],
+  action: ['Space', 'Enter'], pause: ['Escape', 'KeyP'], leave: ['KeyQ'], mute: ['KeyM'], help: ['Slash'],
+  send: ['KeyX'], blind: ['KeyB'], yes: ['KeyY'], no: ['KeyN'], call: ['KeyC'], mahjong: ['KeyO'],
+  swap: ['KeyJ'], card: ['KeyK'], coach: ['KeyH'],
+  size3: ['Digit3'], size4: ['Digit4'], size5: ['Digit5'], size6: ['Digit6'],
+};
+const _held = new Set(), _pressed = new Set(), _stepPressed = new Set();
+let _inStep = false;
+const isHeld = action => ACTIONS[action].some(code => _held.has(code));
+const wasPressed = action => ACTIONS[action].some(code => (_inStep ? _stepPressed : _pressed).has(code));
+addEventListener('keydown', event => {
+  if (Object.values(ACTIONS).flat().includes(event.code)) event.preventDefault();
+  const moving = ['left', 'right', 'up', 'down'].some(action => ACTIONS[action].includes(event.code));
+  if (!event.repeat || (KEY_REPEAT && moving)) { _pressed.add(event.code); _stepPressed.add(event.code); }
+  _held.add(event.code);
+  _unlockSound();
+});
+addEventListener('keyup', event => _held.delete(event.code));
+addEventListener('blur', () => _held.clear());
+
+// The mouse, for games that want it. pointer.x/y run -1..1 across the window; wasClicked(button) works
+// like wasPressed (0 left, 1 middle, 2 right); pick(objects) is the nearest hit under the pointer, or null.
+const pointer = new THREE.Vector2(), _clicks = new Set(), _stepClicks = new Set(), _raycaster = new THREE.Raycaster();
+const wasClicked = (button = 0) => (_inStep ? _stepClicks : _clicks).has(button);
+renderer.domElement.addEventListener('pointermove', event => pointer.set(event.clientX / innerWidth * 2 - 1, -(event.clientY / innerHeight) * 2 + 1));
+renderer.domElement.addEventListener('pointerdown', event => { _clicks.add(event.button); _stepClicks.add(event.button); _unlockSound(); });
+renderer.domElement.addEventListener('contextmenu', event => event.preventDefault());
+document.addEventListener('mousedown', event => { if (event.target.closest('button')) event.preventDefault(); });  // a clicked button must not keep focus for Space
+function pick(objects) {
+  _raycaster.setFromCamera(pointer, camera);
+  return _raycaster.intersectObjects(objects, true)[0] ?? null;
+}
+function pickPlane(y = 0) {
+  _raycaster.setFromCamera(pointer, camera);
+  return _raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -y), new THREE.Vector3());
+}
+
+// Sound, synthesized so the game stays one file. Browsers allow it only after a key press or click.
+let _audio = null, _muted = saved.get('muted', false);
+function _unlockSound() {
+  try { _audio ??= new AudioContext(); _audio.resume(); } catch {}
+}
+function sound(freq = 440, seconds = 0.1, type = 'square', slideTo = freq, volume = 0.15) {
+  if (_muted || _audio?.state !== 'running') return;
+  const t = _audio.currentTime, osc = _audio.createOscillator(), gain = _audio.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, t);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(1, slideTo), t + seconds);
+  gain.gain.setValueAtTime(volume, t);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
+  osc.connect(gain).connect(_audio.destination);
+  osc.start(t);
+  osc.stop(t + seconds);
+}
+// Noise for knocks, thuds, explosions and mechanical clicks: lower `tone` sounds duller.
+function noise(seconds = 0.15, volume = 0.2, tone = 2000) {
+  if (_muted || _audio?.state !== 'running') return;
+  const t = _audio.currentTime, buffer = _audio.createBuffer(1, Math.ceil(_audio.sampleRate * seconds), _audio.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  const source = _audio.createBufferSource(), filter = _audio.createBiquadFilter(), gain = _audio.createGain();
+  source.buffer = buffer;
+  filter.type = 'lowpass';
+  filter.frequency.value = tone;
+  gain.gain.setValueAtTime(volume, t);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
+  source.connect(filter).connect(gain).connect(_audio.destination);
+  source.start(t);
+}
+
+const $ = id => document.getElementById(id);
+let state = 'title', score = 0, best = saved.get('best', null), shake = 0;
+let _helpFrom = 'title';
+
+// =============================================================================
+// THE GAME — American Mahjong: you and three bots, a match of four games.
+// The rules live in the engine (engine/*.js, copied in above); this section
+// draws the table, takes the player's moves, and paces the bots.
+// =============================================================================
+const E = globalThis.MahjongEngine, G = globalThis.MahjongGame, Bot = globalThis.MahjongBot, Coach = globalThis.MahjongCoach;
+const CARD = E.parseCard($('card-text').textContent);
+const JOKER = E.JOKER;
+const HUMAN = 0;
+const NAMES = ['You', 'Rosa', 'Mina', 'Ida'];
+const GAMES_PER_MATCH = 4;
+const LEVEL_NAMES = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };
+const tileName = k => E.kindName(k);
+
+let level = saved.get('level', Bot.DEFAULT_LEVEL);
+if (!Bot.LEVELS[level]) level = Bot.DEFAULT_LEVEL;
+let coachOn = saved.get('coach', true);
+let game = null, match = null, forceNew = false;
+
+// ------------------------------------------------------------------ colours
+const col = c => new THREE.Color(c);
+const mixHex = (a, b, t) => `#${col(a).lerp(col(b), t).getHexString()}`;
+const DARK = PALETTE.mode === 'dark';
+const TILE = {
+  face: DARK ? mixHex(PALETTE.background, PALETTE.foreground, 0.13) : mixHex(PALETTE.background, '#ffffff', 0.8),
+  body: DARK ? mixHex(PALETTE.background, PALETTE.foreground, 0.24) : mixHex(PALETTE.background, '#ffffff', 0.45),
+  back: DARK ? mixHex(PALETTE.accent, PALETTE.background, 0.3) : mixHex(PALETTE.accent, PALETTE.background, 0.1),
+  ink: PALETTE.foreground,
+  bam: PALETTE.green, crak: PALETTE.red, dot: PALETTE.blue, flower: PALETTE.magenta, joker: PALETTE.accent, gold: PALETTE.yellow,
+};
+TILE.rim = mixHex(TILE.face, TILE.ink, 0.2);
+const FONT = 'ui-monospace, "JetBrainsMono Nerd Font", monospace';
+
+// ------------------------------------------------------------ tile faces
+// Every face is drawn in a 100 × 135 box. Original designs: dots, sticks,
+// numerals with a cracked stamp, winds, dragons, flowers and the Joker star.
+function drawFace(ctx, k) {
+  ctx.fillStyle = TILE.face;
+  ctx.beginPath(); ctx.roundRect(0, 0, 100, 135, 11); ctx.fill();
+  ctx.strokeStyle = TILE.rim; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.roundRect(4, 4, 92, 127, 8); ctx.stroke();
+  if (k === null || k === undefined) return;
+  const suit = E.suitOf(k), rank = E.rankOf(k);
+  if (suit === 'D') drawDots(ctx, rank);
+  else if (suit === 'B') drawBams(ctx, rank);
+  else if (suit === 'C') drawCrak(ctx, rank);
+  else if (k <= E.KIND.S) drawWind(ctx, E.KIND_CODES[k]);
+  else if (k === E.KIND.DR) drawRedDragon(ctx);
+  else if (k === E.KIND.DG) drawGreenDragon(ctx);
+  else if (k === E.KIND.DW) drawSoap(ctx);
+  else if (k === E.FLOWER) drawFlower(ctx);
+  else drawJoker(ctx);
+  if (suit) {
+    ctx.font = `bold 20px ${FONT}`;
+    ctx.fillStyle = { D: TILE.dot, B: TILE.bam, C: TILE.crak }[suit];
+    ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    ctx.fillText(String(rank), 10, 9);
+  }
+}
+function circle(ctx, x, y, r, color) { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); }
+const DOT_LAYOUT = {
+  1: [[50, 75]], 2: [[50, 48], [50, 102]], 3: [[28, 42], [50, 75], [72, 108]],
+  4: [[30, 48], [70, 48], [30, 102], [70, 102]], 5: [[30, 45], [70, 45], [50, 75], [30, 105], [70, 105]],
+  6: [[32, 40], [68, 40], [32, 75], [68, 75], [32, 110], [68, 110]],
+  7: [[25, 34], [50, 46], [75, 58], [32, 86], [68, 86], [32, 115], [68, 115]],
+  8: [[32, 33], [68, 33], [32, 60], [68, 60], [32, 87], [68, 87], [32, 114], [68, 114]],
+  9: [[25, 42], [50, 42], [75, 42], [25, 75], [50, 75], [75, 75], [25, 108], [50, 108], [75, 108]],
+};
+function drawDots(ctx, n) {
+  const r = n === 1 ? 28 : n === 2 ? 18 : n <= 5 ? 14 : n <= 6 ? 12.5 : 10.5;
+  DOT_LAYOUT[n].forEach(([x, y], i) => {
+    const accent = (n === 1) || (n === 5 && i === 2) || (n === 9 && i >= 3 && i <= 5) || (n === 7 && i < 3);
+    circle(ctx, x, y, r, TILE.dot);
+    circle(ctx, x, y, r * 0.66, TILE.face);
+    circle(ctx, x, y, r * 0.42, accent ? TILE.crak : TILE.dot);
+    if (n === 1) { circle(ctx, x, y, r * 0.2, TILE.face); }
+  });
+}
+const BAM_LAYOUT = {
+  2: [[50, 46], [50, 100]], 3: [[50, 44], [32, 100], [68, 100]], 4: [[32, 48], [68, 48], [32, 100], [68, 100]],
+  5: [[28, 46], [72, 46], [50, 73], [28, 102], [72, 102]], 6: [[25, 48], [50, 48], [75, 48], [25, 102], [50, 102], [75, 102]],
+  7: [[50, 34], [25, 74], [50, 74], [75, 74], [25, 112], [50, 112], [75, 112]],
+  8: [[20, 50], [40, 50], [60, 50], [80, 50], [20, 102], [40, 102], [60, 102], [80, 102]],
+  9: [[25, 40], [50, 40], [75, 40], [25, 75], [50, 75], [75, 75], [25, 110], [50, 110], [75, 110]],
+};
+function stick(ctx, x, y, h, color) {
+  ctx.fillStyle = color;
+  ctx.beginPath(); ctx.roundRect(x - 5, y - h / 2, 10, h, 4); ctx.fill();
+  ctx.strokeStyle = TILE.face; ctx.lineWidth = 2;
+  for (const f of [-1 / 6, 1 / 6]) { ctx.beginPath(); ctx.moveTo(x - 5, y + h * f); ctx.lineTo(x + 5, y + h * f); ctx.stroke(); }
+}
+function drawBams(ctx, n) {
+  if (n === 1) {
+    ctx.fillStyle = TILE.bam;
+    for (const [dx, dy, rot] of [[-14, 62, -0.6], [14, 52, 0.6], [-13, 92, -0.5], [13, 84, 0.5]]) {
+      ctx.beginPath(); ctx.ellipse(50 + dx, dy, 13, 5.5, rot, 0, Math.PI * 2); ctx.fill();
+    }
+    stick(ctx, 50, 76, 82, TILE.bam);
+    circle(ctx, 50, 32, 6, TILE.crak);
+    return;
+  }
+  const h = n <= 6 ? 36 : 27;
+  BAM_LAYOUT[n].forEach(([x, y], i) => {
+    const accent = (n === 5 && i === 2) || (n === 9 && i % 3 === 1) || (n === 7 && i === 0);
+    stick(ctx, x, y, h, accent ? TILE.crak : TILE.bam);
+  });
+}
+function drawCrak(ctx, n) {
+  ctx.fillStyle = TILE.ink; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = `bold 62px ${FONT}`;
+  ctx.fillText(String(n), 50, 56);
+  ctx.fillStyle = TILE.crak;
+  ctx.beginPath(); ctx.roundRect(25, 84, 50, 38, 6); ctx.fill();
+  ctx.strokeStyle = TILE.face; ctx.lineWidth = 4; ctx.lineJoin = 'round';
+  ctx.beginPath(); ctx.moveTo(38, 88); ctx.lineTo(52, 100); ctx.lineTo(43, 106); ctx.lineTo(60, 119); ctx.stroke();
+}
+function drawWind(ctx, letter) {
+  ctx.strokeStyle = TILE.rim; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(50, 70, 36, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = TILE.ink; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = `bold 64px ${FONT}`;
+  ctx.fillText(letter, 50, 73);
+}
+function drawRedDragon(ctx) {
+  ctx.strokeStyle = TILE.crak; ctx.lineWidth = 8; ctx.lineJoin = 'round';
+  ctx.beginPath(); ctx.moveTo(50, 26); ctx.lineTo(82, 70); ctx.lineTo(50, 114); ctx.lineTo(18, 70); ctx.closePath(); ctx.stroke();
+  ctx.fillStyle = TILE.crak;
+  ctx.beginPath(); ctx.moveTo(50, 52); ctx.lineTo(64, 70); ctx.lineTo(50, 88); ctx.lineTo(36, 70); ctx.closePath(); ctx.fill();
+}
+function drawGreenDragon(ctx) {
+  ctx.strokeStyle = TILE.bam; ctx.lineWidth = 8;
+  ctx.beginPath(); ctx.arc(50, 70, 30, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = TILE.bam;
+  for (let i = 0; i < 4; i++) {
+    ctx.beginPath(); ctx.ellipse(50 + Math.cos(i * Math.PI / 2) * 13, 70 + Math.sin(i * Math.PI / 2) * 13, 9, 4.5, i * Math.PI / 2, 0, Math.PI * 2); ctx.fill();
+  }
+}
+function drawSoap(ctx) {
+  ctx.strokeStyle = TILE.dot; ctx.lineWidth = 6;
+  ctx.beginPath(); ctx.roundRect(20, 26, 60, 90, 6); ctx.stroke();
+  ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.roundRect(31, 39, 38, 64, 4); ctx.stroke();
+  ctx.fillStyle = TILE.dot; ctx.font = `bold 20px ${FONT}`; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+  ctx.fillText('0', 10, 9);
+}
+function drawFlower(ctx) {
+  ctx.fillStyle = TILE.flower;
+  for (let i = 0; i < 6; i++) {
+    const a = i * Math.PI / 3;
+    ctx.beginPath(); ctx.ellipse(50 + Math.cos(a) * 20, 70 + Math.sin(a) * 20, 15, 9, a, 0, Math.PI * 2); ctx.fill();
+  }
+  circle(ctx, 50, 70, 11, TILE.gold);
+  ctx.strokeStyle = TILE.bam; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(50, 96); ctx.quadraticCurveTo(56, 110, 50, 124); ctx.stroke();
+}
+function drawJoker(ctx) {
+  ctx.fillStyle = TILE.joker;
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const r = i % 2 ? 12 : 28, a = -Math.PI / 2 + i * Math.PI / 5;
+    ctx[i ? 'lineTo' : 'moveTo'](50 + Math.cos(a) * r, 54 + Math.sin(a) * r);
+  }
+  ctx.closePath(); ctx.fill();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `bold 21px ${FONT}`;
+  ctx.fillText('JOKER', 50, 106);
+}
+
+// Face textures for the 3D tiles, and small pictures of them for the panels.
+const BLANK = E.NUM_KINDS;
+const faceMaterials = [];
+const faceImages = [];
+function makeFaces() {
+  for (let k = 0; k <= BLANK; k++) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 200; canvas.height = 270;
+    const ctx = canvas.getContext('2d');
+    ctx.scale(2, 2);
+    drawFace(ctx, k === BLANK ? null : k);
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    faceMaterials.push(new THREE.MeshStandardMaterial({ map: texture, roughness: 0.55 }));
+    faceImages.push(canvas.toDataURL());
+  }
+}
+const tileImg = (k, cls = '') => `<img src="${faceImages[k]}" class="${cls}" alt="${tileName(k)}" title="${tileName(k)}">`;
+
+// ------------------------------------------------------------- tile meshes
+const TW = 1, TH = 1.36, TD = 0.78;
+let frontGeometry, backGeometry, faceGeometry, bodyMaterial, backMaterial;
+function slab(depth) {
+  const s = new THREE.Shape(), w = TW - 0.08, h = TH - 0.08, r = 0.13, x = -w / 2, y = -h / 2;
+  s.moveTo(x + r, y); s.lineTo(x + w - r, y); s.quadraticCurveTo(x + w, y, x + w, y + r);
+  s.lineTo(x + w, y + h - r); s.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  s.lineTo(x + r, y + h); s.quadraticCurveTo(x, y + h, x, y + h - r);
+  s.lineTo(x, y + r); s.quadraticCurveTo(x, y, x + r, y);
+  return new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.04, bevelSegments: 2, curveSegments: 5 });
+}
+function makeTileGeometry() {
+  const backDepth = TD * 0.36 - 0.08, frontDepth = TD * 0.64 - 0.08;
+  backGeometry = slab(backDepth); backGeometry.translate(0, 0, -TD / 2 + 0.04);
+  frontGeometry = slab(frontDepth); frontGeometry.translate(0, 0, -TD / 2 + TD * 0.36 + 0.04);
+  faceGeometry = new THREE.PlaneGeometry(TW - 0.1, TH - 0.1);
+  bodyMaterial = new THREE.MeshStandardMaterial({ color: TILE.body, roughness: 0.45 });
+  backMaterial = new THREE.MeshStandardMaterial({ color: TILE.back, roughness: 0.5 });
+}
+
+class Tile {
+  constructor(kind) {
+    this.group = new THREE.Group();
+    const front = new THREE.Mesh(frontGeometry, bodyMaterial);
+    const back = new THREE.Mesh(backGeometry, backMaterial);
+    this.face = new THREE.Mesh(faceGeometry, faceMaterials[BLANK]);
+    this.face.position.z = TD / 2 + 0.005;
+    front.castShadow = back.castShadow = true;
+    this.group.add(front, back, this.face);
+    this.group.userData.tile = this;
+    this.pos = new THREE.Vector3();
+    this.quat = new THREE.Quaternion();
+    this.scale = 1;
+    this.fading = 0;
+    this.setKind(kind);
+    scene.add(this.group);
+  }
+  setKind(kind) {
+    this.kind = kind;
+    this.face.material = faceMaterials[kind === null || kind === undefined ? BLANK : kind];
+  }
+  target(x, y, z, rx, ry, s) {
+    this.pos.set(x, y, z);
+    this.quat.setFromEuler(new THREE.Euler(rx, ry, 0, 'YXZ'));
+    this.scale = s;
+  }
+  snap() { this.group.position.copy(this.pos); this.group.quaternion.copy(this.quat); this.group.scale.setScalar(this.scale); }
+  dispose() { scene.remove(this.group); }
+}
+
+// Orientations: standing facing a seat, or flat on the table.
+const STAND = [[-0.5, 0], [0, Math.PI / 2], [0, Math.PI], [0, -Math.PI / 2]];   // [rx, ry] for seats 0-3
+const FLAT_UP = -Math.PI / 2, FLAT_DOWN = Math.PI / 2;
+
+// --------------------------------------------------------------- the view
+// Each zone keeps its own tile objects so they move smoothly between zones:
+// when a tile leaves one zone it is released, and the next zone that needs
+// a tile of that kind (or a face-down one) takes it and glides it over.
+const view = { hand: [], racks: [[], [], [], []], floor: [], last: null, exposures: [[], [], [], []], wall: [] };
+let released = [], fading = [];
+let spawnAt = null, leaveTo = null;          // hints for tiles that appear from or vanish to nowhere
+let cursor = 0, staged = new Set(), drawnTile = null, newTiles = new Map();
+
+function release(tile) { if (tile) released.push(tile); }
+function obtain(kind) {
+  let i = kind === null ? released.findIndex(t => t.kind === null) : released.findIndex(t => t.kind === kind);
+  if (i < 0) i = released.findIndex(t => t.kind === null);
+  if (i < 0 && kind === null) i = released.findIndex(() => true);
+  if (i >= 0) { const t = released.splice(i, 1)[0]; t.setKind(kind); return { tile: t, fresh: false }; }
+  const t = new Tile(kind);
+  const from = spawnAt ?? new THREE.Vector3(0, 6, 0);
+  t.group.position.copy(from); t.group.scale.setScalar(0.6);
+  return { tile: t, fresh: true };
+}
+
+function clearTable() {
+  const all = [...view.hand, ...view.racks.flat(), ...view.floor, ...view.exposures.flat(2), ...view.wall, ...released, ...fading];
+  if (view.last) all.push(view.last);
+  for (const t of all) t.dispose();
+  view.hand = []; view.racks = [[], [], [], []]; view.floor = []; view.last = null; view.exposures = [[], [], [], []]; view.wall = [];
+  released = []; fading = []; staged = new Set(); drawnTile = null; newTiles = new Map(); cursor = 0;
+}
+
+// Bring every zone in line with the game state, then lay everything out.
+function sync(snap = false) {
+  const s = game.state;
+  // 1. Release what no zone holds any more.
+  while (view.wall.length > s.wall.length) release(view.wall.pop());
+  for (let seat = 1; seat < 4; seat++) {
+    const n = E.sumCounts(s.hands[seat]);
+    while (view.racks[seat].length > n) release(view.racks[seat].pop());
+  }
+  while (view.floor.length > s.floor.length) release(view.floor.pop());
+  if (view.last && (!s.lastDiscard || s.lastDiscard.kind !== view.last.kind)) { release(view.last); view.last = null; }
+  for (let seat = 0; seat < 4; seat++) {
+    const want = s.exposures[seat];
+    while (view.exposures[seat].length > want.length) view.exposures[seat].pop().forEach(release);
+    want.forEach((e, g) => {
+      const kinds = groupKinds(e);
+      const have = view.exposures[seat][g] ?? [];
+      for (let j = 0; j < have.length; j++) if (!have[j] || have[j].kind !== kinds[j]) { release(have[j]); have[j] = null; }
+      view.exposures[seat][g] = have;
+    });
+  }
+  const counts = s.hands[HUMAN].slice();
+  const keep = [];
+  for (const t of view.hand) {
+    if (counts[t.kind] > 0) { counts[t.kind]--; keep.push(t); } else { staged.delete(t); release(t); }
+  }
+  // 2. Take tiles for what is new.
+  for (let i = view.wall.length; i < s.wall.length; i++) view.wall.push(obtain(null).tile);
+  for (let seat = 1; seat < 4; seat++) {
+    const n = E.sumCounts(s.hands[seat]);
+    while (view.racks[seat].length < n) view.racks[seat].push(obtain(null).tile);
+  }
+  for (let i = view.floor.length; i < s.floor.length; i++) view.floor.push(obtain(s.floor[i].kind).tile);
+  if (s.lastDiscard && !view.last) view.last = obtain(s.lastDiscard.kind).tile;
+  for (let seat = 0; seat < 4; seat++) {
+    s.exposures[seat].forEach((e, g) => {
+      const kinds = groupKinds(e);
+      const have = view.exposures[seat][g];
+      for (let j = 0; j < kinds.length; j++) if (!have[j]) have[j] = obtain(kinds[j]).tile;
+    });
+  }
+  const added = [];
+  for (let k = 0; k < E.NUM_KINDS; k++) for (let n = 0; n < counts[k]; n++) {
+    const t = obtain(k).tile;
+    added.push(t);
+    newTiles.set(t, 1.2);
+  }
+  // The tile just drawn stays at the right end until the turn is over.
+  const human = s.phase === 'play' && s.turn === HUMAN && s.step === 'discard' && s.drewThisTurn;
+  if (!human) drawnTile = null;
+  else if (!drawnTile || !keep.concat(added).includes(drawnTile)) drawnTile = added.find(t => t.kind === s.drawn) ?? null;
+  const cursorTile = view.hand[cursor];
+  view.hand = keep.concat(added).filter(t => t !== drawnTile).sort((a, b) => a.kind - b.kind);
+  if (drawnTile) view.hand.push(drawnTile);
+  const at = view.hand.indexOf(cursorTile);
+  cursor = at >= 0 ? at : Math.min(cursor, view.hand.length - 1);
+  if (cursor < 0) cursor = 0;
+  // 3. Whatever is left over flies off and fades.
+  for (const t of released) {
+    const to = leaveTo ?? t.group.position.clone().setY(3);
+    t.target(to.x, to.y, to.z, t.group.rotation.x, t.group.rotation.y, 0.01);
+    t.fading = 0.7;
+    fading.push(t);
+  }
+  released = [];
+  spawnAt = leaveTo = null;
+  layout();
+  if (snap) for (const t of allTiles()) t.snap();
+}
+const groupKinds = e => [...Array(e.count - e.jokers).fill(e.kind), ...Array(e.jokers).fill(JOKER)];
+const allTiles = () => [...view.hand, ...view.racks.flat(), ...view.floor, ...view.exposures.flat(2), ...view.wall, ...(view.last ? [view.last] : [])];
+
+// Where everything sits. x runs right, z toward you, y up.
+const RACK = 12.3, OPP_RACK = 12.4, EXPO = 8.9, WALL = 6.55, HS = 1.3;   // HS: your tiles' scale
+function layout() {
+  const s = game.state;
+  // Your rack.
+  const n = view.hand.length, gap = drawnTile ? 0.5 : 0, step = TW * HS + 0.05;
+  const width = n * step + gap;
+  view.hand.forEach((t, i) => {
+    const x = -width / 2 + step / 2 + i * step + (t === drawnTile ? gap : 0);
+    let y = TH * HS / 2, z = RACK;
+    if (staged.has(t)) { y += 0.6; z -= 0.2; }
+    if (i === cursor && humanCanPick()) y += 0.18;
+    t.target(x, y, z, STAND[0][0], 0, HS);
+  });
+  // The bots' racks, tiles turned away.
+  const OS = 0.74;
+  for (let seat = 1; seat < 4; seat++) {
+    const r = view.racks[seat], len = r.length * 0.78;
+    r.forEach((t, i) => {
+      const u = -len / 2 + 0.39 + i * 0.78, y = TH * OS / 2;
+      if (seat === 1) t.target(OPP_RACK, y, -u, 0, STAND[1][1], OS);
+      if (seat === 2) t.target(-u, y, -OPP_RACK, 0, STAND[2][1], OS);
+      if (seat === 3) t.target(-OPP_RACK, y, u, 0, STAND[3][1], OS);
+    });
+  }
+  // Exposures, face up and turned to you.
+  for (let seat = 0; seat < 4; seat++) {
+    const groups = view.exposures[seat];
+    const sc = seat === 0 ? 0.8 : 0.7;
+    const along = seat === 1 || seat === 3 ? TH * sc + 0.04 : TW * sc + 0.03;
+    const total = groups.reduce((a, g) => a + g.length * along, 0) + Math.max(0, groups.length - 1) * 0.3;
+    let u = -total / 2 + along / 2;
+    groups.forEach(g => {
+      for (const t of g) {
+        const y = TD * sc / 2;
+        if (seat === 0) t.target(u, y, EXPO - 0.1, FLAT_UP, 0, sc);
+        if (seat === 1) t.target(EXPO, y, u, FLAT_UP, 0, sc);
+        if (seat === 2) t.target(-u, y, -EXPO, FLAT_UP, 0, sc);
+        if (seat === 3) t.target(-EXPO, y, -u, FLAT_UP, 0, sc);
+        u += along;
+      }
+      u += 0.3;
+    });
+  }
+  // The discards, inside the wall; the newest one raised and ringed.
+  const FS = 0.8, cols = 11;
+  const slot = i => [(i % cols - (cols - 1) / 2) * 0.86, -5.2 + Math.floor(i / cols) * 1.14];
+  view.floor.forEach((t, i) => { const [x, z] = slot(i); t.target(x, TD * FS / 2, z, FLAT_UP, 0, FS); });
+  // The newest discard comes to the open space inside the wall nearest you,
+  // full size, until it is claimed or joins the others.
+  if (view.last) {
+    view.last.target(0, 0.75, 3.7, FLAT_UP, 0, 1.0);
+    lastRing.position.set(0, 0.02, 3.7);
+  }
+  lastRing.visible = !!view.last;
+  // The wall: four sides of 19 stacks two high, face down; drawn from the end.
+  const WS = 0.6;
+  view.wall.forEach((t, i) => {
+    const side = Math.floor(i / 38), j = Math.floor((i % 38) / 2), layer = i % 2;
+    const u = (j - 9) * 0.64, y = TD * WS / 2 + layer * TD * WS;
+    if (side === 0) t.target(u, y, WALL, FLAT_DOWN, 0, WS);
+    if (side === 1) t.target(WALL, y, -u, FLAT_DOWN, Math.PI / 2, WS);
+    if (side === 2) t.target(-u, y, -WALL, FLAT_DOWN, 0, WS);
+    if (side === 3) t.target(-WALL, y, u, FLAT_DOWN, Math.PI / 2, WS);
+  });
+  cursorBar.visible = humanCanPick() && view.hand.length > 0;
+  if (cursorBar.visible) cursorBar.userData.x = view.hand[cursor].pos.x;
+}
+
+// ------------------------------------------------------------ the table
+let lastRing, cursorBar, labels = [];
+function build() {
+  makeFaces();
+  makeTileGeometry();
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshBasicMaterial({ color: PALETTE.background }));
+  floor.rotation.x = -Math.PI / 2; floor.position.y = -0.62;
+  scene.add(floor);
+  // Felt with a little grain, so light catches it.
+  const felt = document.createElement('canvas');
+  felt.width = felt.height = 512;
+  const fx = felt.getContext('2d');
+  const feltColor = mixHex(PALETTE.green, PALETTE.background, DARK ? 0.72 : 0.4);
+  fx.fillStyle = feltColor; fx.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 9000; i++) {
+    fx.fillStyle = `rgba(${Math.random() < 0.5 ? '255,255,255' : '0,0,0'},${0.025 + Math.random() * 0.03})`;
+    fx.fillRect(Math.random() * 512, Math.random() * 512, 1 + Math.random() * 2, 1);
+  }
+  const feltTexture = new THREE.CanvasTexture(felt);
+  feltTexture.colorSpace = THREE.SRGBColorSpace;
+  feltTexture.wrapS = feltTexture.wrapT = THREE.RepeatWrapping;
+  feltTexture.repeat.set(4, 4);
+  const table = new THREE.Mesh(new THREE.BoxGeometry(28.5, 0.6, 28.5), new THREE.MeshStandardMaterial({ map: feltTexture, roughness: 0.95 }));
+  table.position.y = -0.3; table.receiveShadow = true;
+  scene.add(table);
+  const railMaterial = new THREE.MeshStandardMaterial({ color: mixHex(PALETTE.orange, PALETTE.background, DARK ? 0.55 : 0.35), roughness: 0.6 });
+  for (const [x, z, w, d] of [[0, 14.8, 30.6, 1.1], [0, -14.8, 30.6, 1.1], [14.8, 0, 1.1, 28.5], [-14.8, 0, 1.1, 28.5]]) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(w, 0.9, d), railMaterial);
+    rail.position.set(x, -0.15, z); rail.castShadow = rail.receiveShadow = true;
+    scene.add(rail);
+  }
+  // Racks: a low ledge in front of each player's tiles.
+  const rackMaterial = new THREE.MeshStandardMaterial({ color: mixHex(PALETTE.accent, PALETTE.background, DARK ? 0.55 : 0.3), roughness: 0.5 });
+  for (const [x, z, w, d] of [[0, RACK + 0.95, 21, 0.5], [OPP_RACK - 0.65, 0, 0.45, 13], [0, -OPP_RACK + 0.65, 13, 0.45], [-OPP_RACK + 0.65, 0, 0.45, 13]]) {
+    const rack = new THREE.Mesh(new THREE.BoxGeometry(w, 0.32, d), rackMaterial);
+    rack.position.set(x, 0.16, z); rack.castShadow = rack.receiveShadow = true;
+    scene.add(rack);
+  }
+  lastRing = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.08, 48), new THREE.MeshBasicMaterial({ color: PALETTE.yellow, transparent: true, opacity: 0.9 }));
+  lastRing.rotation.x = -Math.PI / 2;
+  scene.add(lastRing);
+  cursorBar = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.08, 0.16),
+    new THREE.MeshStandardMaterial({ color: PALETTE.accent, emissive: PALETTE.accent, emissiveIntensity: 0.8 }));
+  cursorBar.position.set(0, 0.36, RACK + 1.22);
+  scene.add(cursorBar);
+  for (let seat = 1; seat < 4; seat++) {
+    const el = document.createElement('div');
+    el.className = 'seat-label';
+    document.body.append(el);
+    labels[seat] = el;
+  }
+  renderLevelButtons();
+  renderFullCard();
+  $('game-count').textContent = GAMES_PER_MATCH;
+  $('sc-next').addEventListener('click', () => ui.push(nextGame));
+  $('bulb').addEventListener('click', () => { tipPinned = !tipPinned; refreshCoach(); });
+  $('bulb').addEventListener('mouseenter', () => { tipHover = true; refreshCoach(); });
+  $('bulb').addEventListener('mouseleave', () => { tipHover = false; refreshCoach(); });
+}
+
+function resized() {
+  // The frame runs past your rack toward you, to leave room for the prompt bar.
+  fitCamera(25, 31, { tilt: 0.92, target: [0, 0, 2.3], margin: 1.0 });
+}
+
+// ------------------------------------------------------------ the match
+function newMatch() {
+  return { number: 1, firstDealer: Math.floor(random() * 4), totals: [0, 0, 0, 0], recorded: 0 };
+}
+function dealGame() {
+  return new G.Game(CARD, { random, dealer: (match.firstDealer + match.number - 1) % 4 });
+}
+function applyLevel() {
+  for (let seat = 1; seat < 4; seat++) Bot.setLevel(seat, level);
+  Bot.setLevel(HUMAN, null);
+  $('level-label').textContent = LEVEL_NAMES[level].toUpperCase();
+}
+function saveGame() {
+  if (FIXED_SEED) return;
+  saved.set('state', { v: 1, match, game: game.state });
+}
+function restore() {
+  const data = saved.get('state', null);
+  try {
+    if (!data || data.v !== 1 || !data.game || data.game.hands.length !== 4) return false;
+    const g = new G.Game(CARD, data.game);
+    if (g.tileTotal() !== 152) return false;
+    match = data.match;
+    game = g;
+    return true;
+  } catch { return false; }
+}
+
+let botWait = 0, log = [], ui = [], tipPinned = false, tipHover = false, warn = '', coachCache = null;
+function reset() {
+  clearTable();
+  if (FIXED_SEED || forceNew || !restore()) {
+    match = newMatch();
+    game = dealGame();
+    log = [];
+    say(`Game 1: ${NAMES[game.state.dealer]} ${game.state.dealer === HUMAN ? 'are' : 'is'} East and deal${game.state.dealer === HUMAN ? '' : 's'}.`);
+  }
+  forceNew = false;
+  applyLevel();
+  score = match.totals[HUMAN];
+  botWait = 0.6;
+  spawnAt = new THREE.Vector3(0, 8, 0);
+  sync(true);
+  $('scorecard').classList.remove('show');
+  if (game.phase === 'over') showScorecard();
+  saveGame();
+  refreshAll();
+}
+
+function nextGame() {
+  $('scorecard').classList.remove('show');
+  if (match.number >= GAMES_PER_MATCH) {
+    const totals = match.totals;
+    const top = Math.max(...totals);
+    const won = totals[HUMAN] === top && totals.filter(t => t === top).length === 1;
+    if (!FIXED_SEED) saved.remove('state');
+    return endRound(won, {
+      title: won ? 'MATCH WON' : totals[HUMAN] === top ? 'MATCH TIED' : 'MATCH OVER',
+      detail: NAMES.map((n, i) => `${n} ${signed(totals[i])}`).join(' · '),
+    });
+  }
+  match.number++;
+  clearTable();
+  game = dealGame();
+  say(`Game ${match.number}: ${NAMES[game.state.dealer]} ${game.state.dealer === HUMAN ? 'are' : 'is'} East and deal${game.state.dealer === HUMAN ? '' : 's'}.`);
+  spawnAt = new THREE.Vector3(0, 8, 0);
+  sync(true);
+  botWait = 0.6;
+  saveGame();
+  refreshAll();
+}
+const signed = n => (n > 0 ? `+${n}` : String(n));
+
+// ------------------------------------------------------- the player's moves
+const humanCanPick = () => {
+  const s = game?.state;
+  if (!s) return false;
+  if (s.phase === 'charleston' || s.phase === 'courtesy') return !s.picks[HUMAN];
+  return s.phase === 'play' && s.turn === HUMAN && s.step === 'discard';
+};
+const stagedKinds = () => view.hand.filter(t => staged.has(t)).map(t => t.kind);
+function maxStage() {
+  const s = game.state;
+  if (s.phase === 'charleston' || s.phase === 'courtesy') return 3;
+  return 1;
+}
+
+function toggleStage(tile) {
+  const s = game.state;
+  if (!humanCanPick() || !tile) return;
+  if (s.phase === 'play') {
+    if (staged.has(tile)) return humanDiscard(tile.kind);
+    staged = new Set([tile]);
+  } else if (staged.has(tile)) staged.delete(tile);
+  else if (tile.kind === JOKER) return warnUser('Jokers may not be passed.');
+  else if (staged.size >= maxStage()) return warnUser(`You have already chosen ${maxStage()}. Choose one again to put it back.`);
+  else staged.add(tile);
+  sound(660, 0.04, 'triangle', 760, 0.05);
+  changed();
+}
+
+function attempt(fn) {
+  try { const ev = fn(); warn = ''; onEvents(ev); return true; }
+  catch (error) {
+    if (error instanceof G.RuleError) { warnUser(error.message); return false; }
+    throw error;
+  }
+}
+function warnUser(text) { warn = text; noise(0.08, 0.15, 500); refreshPrompt(); }
+
+function humanPass(blindRest = false) {
+  const s = game.state, kinds = stagedKinds();
+  if (s.phase === 'courtesy') return attempt(() => game.courtesy(HUMAN, kinds)) && afterHumanPass();
+  const blind = blindRest ? 3 - kinds.length : 0;
+  if (!blindRest && kinds.length !== 3) return warnUser(`Choose three tiles to pass (${kinds.length} chosen).`);
+  leaveTo = passTarget(G.CHARLESTON[s.stage].dir);
+  attempt(() => game.pass(HUMAN, kinds, blind)) && afterHumanPass();
+}
+function afterHumanPass() { changed(); }   // the chosen tiles stay raised until the pass goes round
+function humanDiscard(kind) {
+  if (kind === undefined) {
+    const t = view.hand.find(x => staged.has(x)) ?? view.hand[cursor];
+    if (!t) return;
+    kind = t.kind;
+  }
+  staged = new Set();
+  attempt(() => game.discard(HUMAN, kind));
+}
+function humanClaim(size) {
+  const o = claimOptions();
+  if (!o) return;
+  if (size === 'mahjong') return o.mahjong ? attempt(() => game.claim(HUMAN, { type: 'mahjong' })) : warnUser(`A ${tileName(game.state.lastDiscard.kind)} does not complete a hand on the card for you.`);
+  if (!o.sizes.length) return warnUser(`No hand on the card lets you call ${tileName(game.state.lastDiscard.kind)} now.`);
+  if (size === undefined) {
+    const advice = Coach.advise(game, HUMAN);
+    size = advice?.action.type === 'expose' && o.sizes.includes(advice.action.count) ? advice.action.count : o.sizes[0];
+  }
+  attempt(() => game.claim(HUMAN, { type: 'expose', count: size }));
+}
+function humanSwap() {
+  const swaps = game.swapsFor(HUMAN);
+  if (!swaps.length) return warnUser('No exposure has a Joker you can swap for: you need the tile it stands for.');
+  const at = view.hand[cursor];
+  const sw = swaps.find(x => x.kind === at?.kind) ?? swaps[0];
+  attempt(() => game.swapJoker(HUMAN, sw.owner, sw.index));
+}
+
+// What the player may claim from the discard on the table, or null.
+function claimOptions() {
+  const s = game.state, d = s.lastDiscard;
+  if (s.phase !== 'claim' || !d || s.claims[HUMAN] !== null) return null;
+  const k = d.kind, h = game.hand(HUMAN);
+  const o = { mahjong: !!game.mahjongWith(HUMAN, k), sizes: [] };
+  if (!s.dead[HUMAN] && k !== JOKER) {
+    for (let n = 3; n <= 6; n++) {
+      if (h[k] + h[JOKER] < n - 1) break;
+      const next = s.exposures[HUMAN].concat([{ kind: k, count: n, jokers: Math.max(0, n - 1 - h[k]) }]);
+      if (CARD.targets.some(t => E.distance(t, E.emptyCounts(), next) !== Infinity)) o.sizes.push(n);
+    }
+  }
+  return o.mahjong || o.sizes.length ? o : null;
+}
+
+// --------------------------------------------------------------- events
+function onEvents(events) {
+  const s = game.state;
+  for (const e of events) {
+    switch (e.type) {
+      case 'pass': {
+        staged = new Set();
+        const from = (HUMAN - e.dir + 4) % 4;
+        say(`${e.stage} pass: you got ${e.received[HUMAN].map(tileName).join(', ') || 'nothing'}${e.received[HUMAN].length ? ` from ${NAMES[from]}` : ''}.`);
+        spawnAt = seatPoint(from);
+        noise(0.12, 0.2, 2500);
+        botWait = 0.5;
+        break;
+      }
+      case 'vote':
+        say(e.again ? 'Everyone wants a second Charleston.' : `No second Charleston (${e.votes.map((v, i) => (v ? null : NAMES[i])).filter(Boolean).join(', ')} said no).`);
+        break;
+      case 'courtesy': {
+        staged = new Set();
+        const got = e.received[HUMAN];
+        say(got.length ? `Courtesy pass: Mina gave you ${got.map(tileName).join(', ')}.` : 'Courtesy pass: no tiles changed hands across from you.');
+        spawnAt = seatPoint(2); leaveTo = seatPoint(2);
+        say(`Play begins. ${NAMES[s.dealer]} ${s.dealer === HUMAN ? 'discard' : 'discards'} first.`);
+        botWait = 0.6;
+        break;
+      }
+      case 'draw':
+        if (e.seat === HUMAN) { say(`You drew ${tileName(e.kind)}.`); noise(0.05, 0.14, 1600); }
+        botWait = Math.max(botWait, 0.45);
+        break;
+      case 'discard':
+        say(`${NAMES[e.seat]} ${e.seat === HUMAN ? 'discard' : 'discards'} ${tileName(e.kind)}.`);
+        noise(0.07, 0.32, 3200); sound(240, 0.05, 'triangle', 180, 0.06);
+        botWait = Math.max(botWait, e.seat === HUMAN ? 0.5 : 1.0);
+        break;
+      case 'expose':
+        say(`${NAMES[e.seat]} ${e.seat === HUMAN ? 'call' : 'calls'} ${NAMES[e.from]}'s ${tileName(e.kind)} for a ${G.groupName(e.count)}${e.jokers ? ` with ${e.jokers} Joker${e.jokers > 1 ? 's' : ''}` : ''}.`);
+        sound(523, 0.1, 'triangle', 523, 0.1); setTimeout(() => sound(784, 0.14, 'triangle', 784, 0.1), 90);
+        botWait = 1.1;
+        break;
+      case 'swap': {
+        const whose = e.owner === e.seat ? (e.seat === HUMAN ? 'your own' : 'their own') : e.owner === HUMAN ? 'your' : `${NAMES[e.owner]}'s`;
+        say(`${NAMES[e.seat]} ${e.seat === HUMAN ? 'swap' : 'swaps'} a ${tileName(e.kind)} for ${whose} Joker.`);
+        sound(880, 0.08, 'triangle', 1320, 0.08);
+        botWait = 0.9;
+        break;
+      }
+      case 'dead':
+        say(`${e.seat === HUMAN ? 'Your' : `${NAMES[e.seat]}'s`} hand is dead: no hand on the card fits ${e.seat === HUMAN ? 'your' : 'those'} exposures any more.`);
+        noise(0.4, 0.2, 300);
+        break;
+      case 'mahjong':
+        say(`${NAMES[e.winner]} ${e.winner === HUMAN ? 'go' : 'goes'} Mahjong!`);
+        if (e.winner === HUMAN) { for (const [f, d] of [[523, 0], [659, 90], [784, 180], [1047, 300]]) setTimeout(() => sound(f, 0.3, 'triangle', f, 0.12), d); }
+        else { sound(392, 0.25, 'sine', 330, 0.12); }
+        shake = 0.25;
+        break;
+      case 'wallgame':
+        say('The wall is empty: a wall game, and nobody pays.');
+        sound(300, 0.4, 'sine', 200, 0.1);
+        break;
+    }
+  }
+  if (game.phase === 'over' && match.recorded < match.number) {
+    const r = game.state.result;
+    r.payments.forEach((p, i) => { match.totals[i] += p; });
+    match.recorded = match.number;
+    score = match.totals[HUMAN];
+    setTimeout(showScorecard, 900);
+  }
+  sync();
+  saveGame();
+  changed();
+}
+const seatPoint = seat => [new THREE.Vector3(0, 2, 14), new THREE.Vector3(14, 2, 0), new THREE.Vector3(0, 2, -14), new THREE.Vector3(-14, 2, 0)][seat];
+const passTarget = dir => seatPoint((HUMAN + dir) % 4);
+
+function say(text) {
+  log.push(text);
+  if (log.length > 5) log.shift();
+  $('log-panel').innerHTML = log.map(l => `<div>${escapeHtml(l)}</div>`).join('');
+}
+const escapeHtml = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+// ------------------------------------------------------------- the loop
+function update(dt) {
+  if (!game) return;
+  for (const fn of ui.splice(0)) fn();
+  if ($('scorecard').classList.contains('show')) {
+    if (wasPressed('action')) nextGame();
+    return;
+  }
+  if (wasPressed('card')) { $('fullcard').classList.toggle('show'); return; }
+  if ($('fullcard').classList.contains('show')) return;
+  if (wasPressed('coach')) { coachOn = !coachOn; saved.set('coach', coachOn); changed(); }
+  const s = game.state;
+  if (s.phase === 'over') return;
+
+  // Moving and choosing on the rack.
+  if (view.hand.length) {
+    const move = (wasPressed('right') ? 1 : 0) - (wasPressed('left') ? 1 : 0);
+    if (move) { cursor = (cursor + move + view.hand.length) % view.hand.length; sound(500, 0.02, 'triangle', 520, 0.03); layout(); changed(false); }
+  }
+  if (wasClicked(0)) {
+    const hit = pick(view.hand.map(t => t.group));
+    const tile = hit && findTile(hit.object);
+    if (tile) { cursor = view.hand.indexOf(tile); toggleStage(tile); }
+  }
+  if (wasPressed('action') && humanCanPick()) toggleStage(view.hand[cursor]);
+
+  switch (s.phase) {
+    case 'charleston':
+      if (!s.picks[HUMAN]) {
+        if (wasPressed('send')) humanPass(false);
+        else if (wasPressed('blind')) {
+          if (G.CHARLESTON[s.stage].blind) humanPass(true);
+          else warnUser('A blind pass is allowed only on the last pass of each Charleston.');
+        }
+      }
+      break;
+    case 'vote':
+      if (s.votes[HUMAN] === null && (wasPressed('yes') || wasPressed('no'))) attempt(() => game.vote(HUMAN, wasPressed('yes')));
+      break;
+    case 'courtesy':
+      if (!s.picks[HUMAN] && wasPressed('send')) humanPass(false);
+      break;
+    case 'claim': {
+      const o = claimOptions();
+      if (o) {
+        if (wasPressed('mahjong')) humanClaim('mahjong');
+        else if (wasPressed('call')) humanClaim();
+        else for (const n of [3, 4, 5, 6]) if (wasPressed(`size${n}`)) humanClaim(n);
+        if (wasPressed('no') && game.state.phase === 'claim' && game.state.claims[HUMAN] === null) attempt(() => game.passClaim(HUMAN));
+      }
+      break;
+    }
+    case 'play':
+      if (s.turn === HUMAN && s.step === 'discard') {
+        if (wasPressed('send')) humanDiscard();
+        else if (wasPressed('mahjong')) attempt(() => game.declareMahjong(HUMAN));
+        else if (wasPressed('swap')) humanSwap();
+      }
+      break;
+  }
+
+  // The table moves on: the player's automatic steps, then the bots, paced.
+  botWait -= dt;
+  if (botWait > 0 || game.phase === 'over') return;
+  const g = game.state;
+  if (g.phase === 'play' && g.turn === HUMAN && g.step === 'draw') { attempt(() => game.draw(HUMAN)); return; }
+  if (g.phase === 'claim' && g.claims[HUMAN] === null && !claimOptions()) { attempt(() => game.passClaim(HUMAN)); return; }
+  const seat = Bot.waiting(game).find(x => x !== HUMAN);
+  if (seat !== undefined) {
+    const events = Bot.act(game, seat);
+    if (events.length) onEvents(events); else changed();
+  }
+}
+function findTile(object) {
+  for (let o = object; o; o = o.parent) if (o.userData.tile) return o.userData.tile;
+  return null;
+}
+
+function draw(dt) {
+  if (!game) return;
+  const k = 1 - Math.exp(-dt * 11);
+  for (const t of allTiles()) {
+    t.group.position.lerp(t.pos, k);
+    t.group.quaternion.slerp(t.quat, k);
+    const sc = THREE.MathUtils.lerp(t.group.scale.x, t.scale, k);
+    t.group.scale.setScalar(sc);
+  }
+  for (const [t, left] of newTiles) {
+    if (left - dt <= 0) newTiles.delete(t); else newTiles.set(t, left - dt);
+  }
+  fading = fading.filter(t => {
+    t.fading -= dt;
+    t.group.position.lerp(t.pos, k);
+    t.group.scale.setScalar(Math.max(0.001, t.group.scale.x * (1 - k)));
+    if (t.fading <= 0) { t.dispose(); return false; }
+    return true;
+  });
+  if (lastRing.visible) {
+    const p = 1 + Math.sin(performance.now() / 250) * 0.06;
+    lastRing.scale.set(p, p, p);
+  }
+  if (cursorBar.visible) cursorBar.position.x = THREE.MathUtils.lerp(cursorBar.position.x, cursorBar.userData.x, k);
+  // Name labels over the bots' racks.
+  const s = game.state;
+  for (let seat = 1; seat < 4; seat++) {
+    const p = [null, new THREE.Vector3(OPP_RACK, 1.8, -7.2), new THREE.Vector3(-6.2, 1.6, -OPP_RACK), new THREE.Vector3(-OPP_RACK, 1.8, -7.2)][seat].clone().project(camera);
+    const el = labels[seat];
+    el.style.left = `${(p.x + 1) / 2 * innerWidth}px`;
+    el.style.top = `${(1 - p.y) / 2 * innerHeight}px`;
+    el.style.display = state === 'title' ? 'none' : '';
+    const thinking = Bot.waiting(game).includes(seat) && (s.phase === 'play' || s.phase === 'claim');
+    el.classList.toggle('turn', s.phase === 'play' && s.turn === seat);
+    el.textContent = `${NAMES[seat]} · ${Coach.seatWind(game, seat)}${s.dead[seat] ? ' · dead' : ''}${thinking && s.phase === 'play' ? ' …' : ''}`;
+  }
+}
+
+// ----------------------------------------------------------------- panels
+let promptKey = '';
+function changed(full = true) {
+  coachCache = null;
+  if (full) layout();
+  refreshAll();
+}
+function refreshAll() {
+  refreshPrompt();
+  refreshTablePanel();
+  refreshNear();
+  refreshCoach();
+  $('game-label').textContent = match?.number ?? 1;
+  $('score').textContent = formatScore(score);
+}
+
+function refreshPrompt() {
+  const s = game.state;
+  let text = '', buttons = [];
+  const b = (label, key, fn, opts = {}) => buttons.push({ label: `${label} · ${key}`, fn, ...opts });
+  if (s.phase === 'charleston') {
+    const st = G.CHARLESTON[s.stage];
+    const where = { 1: 'right', 2: 'across', 3: 'left' }[st.dir];
+    if (s.picks[HUMAN]) text = `${st.name}: waiting for the others…`;
+    else {
+      const n = staged.size;
+      text = `Charleston, ${st.name}: choose 3 tiles to pass ${where} to ${NAMES[(HUMAN + st.dir) % 4]} (${n} of 3).${st.blind ? ' Or pass some blind: the rest go on unseen.' : ''}`;
+      b('Pass', 'X', () => humanPass(false), { primary: true, disabled: n !== 3 });
+      if (st.blind) b(`Blind pass ${3 - n}`, 'B', () => humanPass(true));
+    }
+  } else if (s.phase === 'vote') {
+    if (s.votes[HUMAN] !== null) text = 'Waiting for the others to vote…';
+    else {
+      text = 'First Charleston done. Play a second Charleston? Anyone can say no.';
+      b('Yes', 'Y', () => attempt(() => game.vote(HUMAN, true)), { primary: true });
+      b('No', 'N', () => attempt(() => game.vote(HUMAN, false)));
+    }
+  } else if (s.phase === 'courtesy') {
+    if (s.picks[HUMAN]) text = 'Courtesy pass: waiting for Mina…';
+    else {
+      text = `Courtesy pass with Mina, across: offer 0 to 3 tiles (${staged.size} chosen). You swap as many as the smaller offer.`;
+      b(staged.size ? `Offer ${staged.size}` : 'Offer none', 'X', () => humanPass(false), { primary: true });
+    }
+  } else if (s.phase === 'claim') {
+    const d = s.lastDiscard, o = claimOptions();
+    if (o) {
+      text = `${NAMES[d.by]} discarded ${tileName(d.kind)}. Call it?`;
+      if (o.mahjong) b('Mahjong!', 'O', () => humanClaim('mahjong'), { primary: true });
+      for (const n of o.sizes) b(`Call for a ${G.groupName(n)}`, String(n), () => humanClaim(n), { primary: !o.mahjong && n === o.sizes[0] });
+      b('Let it go', 'N', () => attempt(() => game.passClaim(HUMAN)));
+    } else text = `${NAMES[d.by]} ${d.by === HUMAN ? 'discard' : 'discards'} ${tileName(d.kind)}.`;
+  } else if (s.phase === 'play') {
+    if (s.turn === HUMAN && s.step === 'discard') {
+      const t = view.hand.find(x => staged.has(x)) ?? view.hand[cursor];
+      text = s.dead[HUMAN] ? 'Your hand is dead: keep discarding until the game ends.' : 'Your turn: choose a tile to discard.';
+      b(`Discard ${t ? tileName(t.kind) : ''}`, 'X', () => humanDiscard(), { primary: true });
+      if (!s.dead[HUMAN]) b('Mahjong', 'O', () => attempt(() => game.declareMahjong(HUMAN)), { disabled: !E.mahjongTarget(CARD, game.hand(HUMAN), s.exposures[HUMAN]) });
+      if (game.swapsFor(HUMAN).length) b('Swap for Joker', 'J', humanSwap);
+    } else if (s.turn === HUMAN) text = 'Your turn: drawing…';
+    else text = `${NAMES[s.turn]}'s turn.`;
+  } else if (s.phase === 'over') {
+    text = s.result.winner === null ? 'Wall game.' : `${NAMES[s.result.winner]} went Mahjong.`;
+  }
+  b('Card', 'K', () => $('fullcard').classList.toggle('show'));
+  b(coachOn ? 'Coach on' : 'Coach off', 'H', () => { coachOn = !coachOn; saved.set('coach', coachOn); changed(); }, { on: coachOn });
+  const p = $('prompt');
+  p.textContent = warn || text;
+  p.classList.toggle('warn', !!warn);
+  const key = JSON.stringify(buttons.map(x => [x.label, x.disabled, x.primary, x.on]));
+  if (key !== promptKey) {
+    promptKey = key;
+    const box = $('buttons');
+    box.innerHTML = '';
+    for (const x of buttons) {
+      const el = document.createElement('button');
+      el.className = `ui${x.primary ? ' primary' : ''}${x.on ? ' on' : ''}`;
+      el.textContent = x.label;
+      el.disabled = !!x.disabled;
+      el.addEventListener('click', () => ui.push(x.fn));
+      box.append(el);
+    }
+  }
+}
+
+function refreshTablePanel() {
+  const s = game.state;
+  const rows = [0, 1, 2, 3].map(seat => {
+    const cls = [s.phase === 'play' && s.turn === seat ? 'turn' : '', s.dead[seat] ? 'dead' : ''].join(' ');
+    const dealer = seat === s.dealer ? ' ◆' : '';
+    return `<tr class="${cls}"><td>${Coach.seatWind(game, seat)}</td><td>${NAMES[seat]}${dealer}</td><td class="num">${signed(match.totals[seat])}</td></tr>`;
+  });
+  $('table-body').innerHTML = rows.join('');
+  const phase = { charleston: `Charleston · ${G.CHARLESTON[s.stage]?.name ?? ''}`, vote: 'Charleston vote', courtesy: 'Courtesy pass', play: 'Play', claim: 'Play', over: 'Game over' }[s.phase];
+  $('table-meta').innerHTML = `${phase}<br>Wall: ${game.wallLeft()} tiles · Discards: ${s.floor.length}<br>◆ dealer (East) · bots: ${LEVEL_NAMES[level]}`;
+}
+
+function refreshNear() {
+  const body = $('near-body');
+  if (!coachOn) {
+    $('near-title').textContent = 'THE CARD';
+    body.innerHTML = '<p class="dim">Press <span class="key">K</span> for the whole card. Turn the Coach on (<span class="key">H</span>) to see the hands nearest your tiles.</p>';
+    return;
+  }
+  $('near-title').textContent = 'YOUR NEAREST HANDS';
+  const near = Coach.nearestHands(game, HUMAN, 3);
+  if (!near.length) { body.innerHTML = '<p class="dim">No hand on the card is still open to you.</p>'; return; }
+  body.innerHTML = near.map(d => {
+    const tiles = d.groups.map(g => {
+      const imgs = [];
+      for (let i = 0; i < g.count; i++) {
+        let cls = '';
+        if (g.exposed) cls = 'exposed';
+        else if (i >= g.naturals + g.jokers) cls = 'missing';
+        else if (i >= g.naturals) cls = 'joker';
+        imgs.push(tileImg(g.kind, cls));
+      }
+      return imgs.join('');
+    }).join('<span class="gap"></span>');
+    const away = d.distance === 0 ? 'Mahjong!' : `${d.distance} away`;
+    return `<div class="near"><div class="head"><span><b>${escapeHtml(d.hand.name)}</b> · ${d.hand.value}${d.hand.concealed ? ' C' : ''}</span><span>${away}</span></div>
+      <div class="tiles">${tiles}</div>${d.hand.note ? `<div class="note dim">${escapeHtml(d.hand.note)}</div>` : ''}</div>`;
+  }).join('') + '<p class="dim" style="font-size:11px;margin:4px 0 0">Faded: still needed · gold edge: a Joker fills it · underlined: exposed.</p>';
+}
+
+// The Coach: lit when it has something to say that matters.
+function coachAdvice() {
+  if (coachCache) return coachCache;
+  const s = game.state;
+  let advice = null, lit = false, review = null;
+  try { advice = Coach.advise(game, HUMAN); } catch { advice = null; }
+  if (advice) {
+    const t = advice.action.type;
+    if (t === 'mahjong' || t === 'swap' || t === 'expose') lit = true;
+    if (s.phase === 'play' && s.turn === HUMAN && s.step === 'discard' && view.hand[cursor]) {
+      const tile = view.hand.find(x => staged.has(x)) ?? view.hand[cursor];
+      review = Coach.review(game, HUMAN, { type: 'discard', kind: tile.kind });
+      if (review?.better) lit = true;
+    }
+    if (s.phase === 'charleston' && !s.picks[HUMAN] && staged.size) {
+      review = Coach.review(game, HUMAN, { type: 'pass', tiles: stagedKinds() });
+      if (review?.better) lit = true;
+    }
+  }
+  coachCache = { advice, lit, review };
+  return coachCache;
+}
+// The Coach names seats by wind ("South's 4 Crak"); the table uses names.
+function byName(text) {
+  return text.replace(/\b(East|South|West|North)'s\b/g, (_, wind) => {
+    const seat = [0, 1, 2, 3].find(x => Coach.seatWind(game, x) === wind);
+    return seat === HUMAN ? 'your' : `${NAMES[seat]}'s`;
+  });
+}
+function refreshCoach() {
+  const bulb = $('bulb'), tip = $('coach-tip');
+  if (!coachOn || !game || state === 'title') {
+    bulb.className = 'off'; $('coach-label').textContent = '';
+    tip.classList.remove('show');
+    return;
+  }
+  const { advice, lit, review } = coachAdvice();
+  bulb.className = lit ? 'lit' : '';
+  $('coach-label').textContent = lit ? (review?.better ? 'BETTER MOVE' : 'COACH') : '';
+  let text = advice ? advice.text : 'Nothing to decide right now.';
+  if (review?.better) text = review.text;
+  tip.textContent = byName(text);
+  tip.classList.toggle('show', tipPinned || tipHover);
+}
+
+function renderLevelButtons() {
+  const box = $('level-buttons');
+  box.innerHTML = '';
+  for (const [key, name] of Object.entries(LEVEL_NAMES)) {
+    const el = document.createElement('button');
+    el.className = `ui${key === level ? ' on' : ''}`;
+    el.textContent = `${name}${key === Bot.DEFAULT_LEVEL ? ' (default)' : ''}`;
+    el.addEventListener('click', event => { event.stopPropagation(); setLevel(key); });
+    box.append(el);
+  }
+  const resume = !FIXED_SEED && saved.get('state', null);
+  $('title-start').innerHTML = resume
+    ? '<span class="key">Space</span> to carry on your match · <span class="key">N</span> for a new match'
+    : '<span class="key">Space</span> to start a match of four games';
+}
+function setLevel(key) {
+  level = key;
+  saved.set('level', level);
+  renderLevelButtons();
+  sound(600, 0.05, 'triangle', 700, 0.06);
+}
+function screenInput(code) {
+  const levelKey = { Digit1: 'easy', Digit2: 'normal', Digit3: 'hard' }[code];
+  if (levelKey) { setLevel(levelKey); return true; }
+  if (code === 'KeyN' && state === 'title') { forceNew = true; startRound(); return true; }
+  return false;
+}
+
+function renderFullCard() {
+  let html = '', section = '';
+  for (const h of CARD.hands) {
+    if (h.section !== section) { if (section) html += '</div>'; section = h.section; html += `<div><h3>${escapeHtml(section)}</h3>`; }
+    const t = h.targets[0];
+    const tiles = t.groups.map(g => Array(g.count).fill(tileImg(g.kind)).join('')).join('<span class="gap"></span>');
+    html += `<div class="row"><span class="val">${h.value}${h.concealed ? 'C' : 'X'}</span><span class="tiles">${tiles}</span><span class="note dim">${escapeHtml(h.note || '')}${h.shift ? ' (any numbers in this pattern)' : ''}</span></div>`;
+  }
+  $('fullcard-body').innerHTML = `${html}</div>`;
+}
+
+function showScorecard() {
+  const s = game.state, r = s.result;
+  if (!r) return;
+  if (r.winner === null) {
+    $('sc-title').textContent = 'WALL GAME';
+    $('sc-sub').textContent = 'The wall ran out before anyone went Mahjong. Nobody pays.';
+    $('sc-tiles').innerHTML = '';
+  } else {
+    const hand = CARD.hands[r.hand];
+    const target = CARD.targets.find(t => t.key === r.target);
+    $('sc-title').textContent = r.winner === HUMAN ? 'MAHJONG!' : `${NAMES[r.winner].toUpperCase()} WINS`;
+    const how = r.selfDrawn ? 'self-drawn, so everyone pays double'
+      : r.discarder === HUMAN ? 'on your discard, so you pay double' : `on ${NAMES[r.discarder]}'s discard, so ${NAMES[r.discarder]} pays double`;
+    $('sc-sub').textContent = `${hand.name} (${hand.text}), worth ${hand.value}${r.jokerless ? ', doubled for no Jokers' : ''}; ${how}.`;
+    const d = target && Coach.targetDetail(target, s.hands[r.winner], s.exposures[r.winner]);
+    $('sc-tiles').innerHTML = d ? d.groups.map(g => {
+      const imgs = [];
+      for (let i = 0; i < g.count; i++) imgs.push(i < g.naturals ? tileImg(g.kind, g.exposed ? 'exposed' : '') : tileImg(JOKER, g.exposed ? 'exposed' : ''));
+      return imgs.join('');
+    }).join('<span class="gap"></span>') : '';
+  }
+  $('sc-body').innerHTML = [0, 1, 2, 3].map(i => {
+    const p = r.payments[i], cls = p > 0 ? 'pos' : p < 0 ? 'neg' : '';
+    return `<tr><td>${NAMES[i]}</td><td class="${cls}">${signed(p)}</td><td>${signed(match.totals[i])}</td></tr>`;
+  }).join('');
+  $('sc-next').textContent = match.number >= GAMES_PER_MATCH ? 'Finish the match · Space' : 'Next game · Space';
+  $('scorecard').classList.add('show');
+}
+
+// =============================================================================
+// THE FRAME, PART TWO: screens, rounds and the loop. Keep it.
+// =============================================================================
+$('best').textContent = best === null ? '—' : formatScore(best);
+
+function show(next) {
+  state = next;
+  for (const id of ['title', 'paused', 'over', 'help']) $(id).classList.toggle('show', id === next || (id === 'over' && next === 'won'));
+}
+
+function startRound() {
+  reset();
+  _stepPressed.clear();               // the key that started the round is not its first move
+  _stepClicks.clear();
+  show('playing');
+  sound(440, 0.12, 'square', 880);
+}
+
+function endRound(won, { title, detail } = {}) {
+  if (state !== 'playing') return;
+  // A first round that scored nothing sets no best worth cheering.
+  const isBest = BEST_IS === 'lower' ? won && (best === null || score < best) : score > (best ?? 0);
+  if (isBest) { best = score; saved.set('best', best); $('best').textContent = formatScore(best); }
+  $('over-title').textContent = title ?? (won ? 'YOU WIN' : 'GAME OVER');
+  $('over-detail').textContent = detail ?? `Score ${formatScore(score)}`;
+  $('over-best').textContent = isBest ? 'New best!' : '';
+  show(won ? 'won' : 'over');
+}
+
+for (const line of document.querySelectorAll('.leave')) line.hidden = history.length <= 1;
+
+// The loop: keys → fixed-step simulation → draw → render. Game rules never run in draw.
+const STEP = 1 / 120, _clock = new THREE.Clock();
+let _accumulator = 0;
+
+function frame() {
+  const dt = Math.min(_clock.getDelta(), 0.1);       // a hidden window must not leap ahead
+
+  if (wasPressed('mute')) { _muted = !_muted; saved.set('muted', _muted); }
+  if (state === 'help') {
+    if (_pressed.size) show(_helpFrom);
+  } else if (wasPressed('help') && state !== 'playing') {
+    _helpFrom = state;
+    show('help');
+  } else if ((state === 'title' || state === 'over' || state === 'won') && wasPressed('pause') && history.length > 1) {
+    history.back();                                      // back to Game Vibes, which opened the game
+  } else if (state === 'title' || state === 'over' || state === 'won') {
+    const kept = typeof screenInput === 'function' && [..._pressed].some(code => screenInput(code));
+    if (!kept && (wasPressed('action') || wasClicked(0))) startRound();
+  } else if (state === 'paused') {
+    if (wasPressed('pause')) show('playing');
+    else if (wasPressed('leave') && history.length > 1) history.back();   // back to Game Vibes, mid-round
+  } else if (wasPressed('pause')) {
+    show('paused');
+  } else {
+    _accumulator += dt;
+    for (let steps = 0; _accumulator >= STEP && steps < 12 && state === 'playing'; steps++) {
+      _inStep = true;
+      update(STEP);
+      _inStep = false;
+      _stepPressed.clear();
+      _stepClicks.clear();
+      _accumulator -= STEP;
+    }
+  }
+  if (state !== 'playing') { _accumulator = 0; _stepPressed.clear(); _stepClicks.clear(); }
+  _pressed.clear();
+  _clicks.clear();
+
+  if (typeof draw === 'function') draw(dt, _accumulator / STEP);
+  $('score').textContent = formatScore(score);
+  shake = Math.max(0, shake - dt);
+  const shakeX = (Math.random() - 0.5) * shake, shakeY = (Math.random() - 0.5) * shake;
+  camera.position.x += shakeX;
+  camera.position.y += shakeY;
+  renderer.render(scene, camera);
+  camera.position.x -= shakeX;
+  camera.position.y -= shakeY;
+}
+
+build();
+if (typeof resized === 'function') resized();
+reset();
+renderer.setAnimationLoop(frame);
+</script>
+</body>
+</html>

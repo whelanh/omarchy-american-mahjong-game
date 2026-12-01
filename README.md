@@ -2,7 +2,34 @@
 
 An original American-style Mahjong game for Omarchy Game Vibes (and any modern browser), in the same mould as [Canasta for Omarchy Game Vibes](https://github.com/whelanh/omarchy-canasta-game): one player against three bots, with the Charleston, Jokers, calling and exposures, a card of hands to play toward, and a Coach.
 
-**Status: early.** The rules, the game flow, the bots and the Coach are in place and tested; four bots play whole games. The playable table (`index.html`) comes next.
+![The table](screenshot-dark.png)
+
+## Install for Omarchy
+
+```bash
+omarchy games vibes install https://github.com/whelanh/omarchy-american-mahjong-game.git
+```
+
+Or open the Game Vibes menu, choose **Install > Gaming > Game Vibes**, and paste the URL. The game installs as `american-mahjong`. It also runs in any modern browser with WebGL: open `index.html`.
+
+## Playing
+
+A match is four games; the deal passes to the right each game, and your points carry across the match. Choose the bots' level on the title screen: **Easy**, **Normal** (the default, about as strong as a club player) or **Hard** (full strength). A match in progress is saved, so you can leave and come back.
+
+- `←` `→`: move along your rack · `Space`, `Enter` or click: choose a tile
+- `X`: pass the chosen tiles in the Charleston, or discard (choosing a chosen tile again also discards it)
+- `B`: blind pass (on the last pass of each Charleston): the tiles you have chosen, plus the rest passed on unseen
+- `Y` / `N`: a second Charleston or not; `N` also lets a discard go
+- `C`, or `3` `4` `5`: call the discard for a pung, kong or quint · `O`: Mahjong
+- `J`: swap a tile from your hand for a Joker in any exposure
+- `K`: the whole card · `H`: Coach on or off
+- `Esc` / `P`: pause · `Q` (paused): back to Game Vibes · `M`: sound · `?`: help
+
+You draw automatically, and you are only asked about a discard when you could call it.
+
+## The Coach
+
+The Coach plays at full strength whatever level the bots are at. While it is on, the panel at the right shows your three nearest card hands tile by tile: tiles you still need are faded, tiles a Joker covers have a gold edge, and exposed groups are underlined. The bulb lights up when the Coach has something that matters to say (Mahjong, a call worth making, a Joker swap) or when the tile under your cursor, or the pass you have chosen, is clearly worse than its pick; then it says **BETTER MOVE**. Hover over the bulb, or click it, to read its advice and the reason. The Coach sees only what you can see.
 
 ## The card
 
@@ -45,7 +72,8 @@ Three dependency-free files in [`engine/`](engine/), each working in the browser
 Rules as played here: Jokers fill pungs, kongs, quints and sextets but never singles or pairs, and cannot be passed; a discarded Joker cannot be claimed; a discard can be called for a group of three or more, or for Mahjong with any group; a caller exposes the group and discards without drawing; a natural tile may be swapped for a Joker in any exposure on your turn; a hand whose exposures no longer fit any possible card hand is dead and cannot win. A hand without Jokers scores double (unless it could never use one). On a discard the discarder pays double and the others the hand's value; on a self-drawn win everyone pays double.
 
 ```bash
-node --test test/                          # engine, game and Coach tests
+node tools/build.mjs                       # copy engine/ and cards/ into index.html after changing them
+node --test test/                          # engine, game, Coach and build tests
 node tools/sim.mjs --hands                 # four-bot games across all CPU cores
 node tools/sim.mjs --suggest               # value each hand by how often it wins
 node tools/sim.mjs --variant DANGER=0      # one seat with a changed bot setting
@@ -53,6 +81,10 @@ node tools/sim.mjs --table normal --hero hard   # one full-strength seat among N
 ```
 
 The simulator reports how often games end in Mahjong, how much calling and Joker swapping goes on, and which card hands win. The card's values come from `--suggest`: the rarer a hand wins, the more it pays (25 for the most common exposed hands up to 50 for quints, and 25 more for concealed hands). `--variant` plays one seat, round the table, with a changed bot setting against standard bots and reports its share of wins and points, which is how the bots are tuned.
+
+## How it is built
+
+`index.html` is the whole game: the Game Vibes frame, the 3D table (three.js 0.180, from the `three.min.js` Game Vibes keeps beside its games, or the copy in this repository when hosted on its own), the tile faces drawn on canvases, the panels, and the engine and card copied in by `tools/build.mjs`. A test fails if the copy is out of date. No network access or `fetch()` is used, and the tile designs are original.
 
 ## License
 
