@@ -19,7 +19,13 @@
   .screen p { margin: 8px 0; font-size: 17px; }
   .key { color: var(--accent); }
   .dim { color: color-mix(in srgb, var(--foreground) 55%, var(--background)); }
-  #help table { margin: 12px auto; border-spacing: 20px 5px; font-size: 16px; text-align: left; }
+  #help > div { max-width: min(1180px, 96vw); max-height: 94vh; overflow: auto; pointer-events: auto; padding: 22px 36px; }
+  #help .cols { display: flex; gap: 44px; text-align: left; align-items: flex-start; }
+  #help h1 { font-size: 30px; margin-bottom: 10px; }
+  #help ul { margin: 0; padding-left: 18px; max-width: 580px; font-size: 13.5px; line-height: 1.4; }
+  #help li { margin: 0 0 5px; }
+  #help li b { color: var(--accent); font-weight: 600; }
+  #help table { margin: 0; border-spacing: 14px 3px; font-size: 13.5px; text-align: left; }
   #title .levels { margin: 14px 0 6px; display: flex; gap: 10px; justify-content: center; }
 
   button.ui { font: inherit; font-size: 13px; padding: 6px 10px; border-radius: 8px; cursor: pointer; pointer-events: auto;
@@ -39,11 +45,15 @@
   #table-panel tr.turn td { color: var(--accent); }
   #table-panel tr.dead td { text-decoration: line-through; opacity: 0.6; }
   #table-panel .meta { margin-top: 6px; font-size: 12px; }
-  #near-panel { right: 14px; top: 50px; width: 262px; }
-  .near { margin: 6px 0 10px; }
-  .near .head { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; margin-bottom: 3px; }
+  #near-panel { right: 14px; top: 50px; width: 352px; font-size: 14px; }
+  #near-panel h2 { font-size: 13px; }
+  .near { margin: 6px 0 12px; }
+  .near .head { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; margin-bottom: 4px; }
   .near .head b { color: var(--foreground); }
-  .near .note { font-size: 11px; margin-top: 2px; }
+  .near .note { font-size: 13px; margin-top: 3px; }
+  #near-panel .tiles img { width: 21px; height: 28px; }
+  #near-panel .tiles .gap { width: 6px; }
+  #near-panel .legend { font-size: 12px; margin: 4px 0 0; }
   .tiles { display: flex; flex-wrap: wrap; gap: 1px; align-items: flex-end; }
   .tiles .gap { width: 5px; }
   .tiles img { width: 15px; height: 20px; border-radius: 3px; display: block; }
@@ -1465,7 +1475,7 @@ C 75  NN 33a 66a 99a 33b 66b 99b           ; two suits
     let why;
     if (kind === JOKER) why = 'every other tile matters more, and nobody can claim a Joker';
     else if (d <= before) why = 'none of your nearest hands needs it';
-    else why = `it costs the least: your nearest hand goes from ${away(before)} to ${away(d)}`;
+    else why = `every tile you hold helps a near hand, and this one costs the least (discarding it takes your nearest hand from ${away(before)} to ${away(d)})`;
     return `Discard ${name}: ${why}. Nearest: ${nearestSummary(game, seat)}.`;
   }
 
@@ -1487,18 +1497,25 @@ C 75  NN 33a 66a 99a 33b 66b 99b           ; two suits
       const dMine = bestDistance(game, seat, mine, s.exposures[seat]);
       const dTheirs = bestDistance(game, seat, theirs, s.exposures[seat]);
       const risk = Bot.danger(game, seat);
-      let why;
-      if (dMine > dTheirs) why = `it leaves you ${away(dMine)} instead of ${away(dTheirs)}`;
-      else if (risk[move.kind] > risk[advice.action.kind] + 0.05) why = 'an exposed hand at the table could use it';
-      else why = 'more of your nearest hands use it';
-      return { better: true, text: `Keep ${kindName(move.kind)}: ${why}. ${advice.text}` };
+      // Always say what discarding does, so the sentence cannot be read backwards.
+      const name = kindName(move.kind), alt = kindName(advice.action.kind);
+      let text;
+      if (dMine > dTheirs) {
+        text = `Keep ${name}: discarding it would leave you ${away(dMine)}, but discarding ${alt} instead leaves you ${away(dTheirs)}.`;
+      } else if (risk[move.kind] > risk[advice.action.kind] + 0.05) {
+        text = `Keep ${name}: a player with exposures could use it, and ${alt} is safer to discard.`;
+      } else {
+        text = `Keep ${name}: more of your nearest hands use it than use ${alt}. Discard ${alt} instead.`;
+      }
+      return { better: true, text: `${text} Nearest: ${nearestSummary(game, seat)}.` };
     }
     if (move.type === 'discard' && advice.action.type !== 'discard') return { better: true, text: advice.text };
     if (move.type === 'pass' && advice.action.type === 'pass') {
       const keep = Bot.keepScores(game, seat, game.hand(seat), [], Bot.rank(game, seat, game.hand(seat), []));
       const wanted = move.tiles.filter((k) => keep[k] > 0.34);
       if (!wanted.length) return { better: false, text: 'Good pass.' };
-      return { better: true, text: `Your nearest hands use ${listOf([...new Set(wanted)].map(kindName))}. ${advice.text}` };
+      const keepNames = [...new Set(wanted)].map(kindName);
+      return { better: true, text: `Keep ${listOf(keepNames)}: your nearest hands use ${keepNames.length === 1 ? 'it' : 'them'}. ${advice.text}` };
     }
     if (move.type === 'claim' || move.type === 'pass-claim') {
       const coachClaims = advice.action.type !== 'pass';
@@ -1553,7 +1570,7 @@ C 75  NN 33a 66a 99a 33b 66b 99b           ; two suits
   <p class="dim">Bots: <span class="key">1</span> Easy · <span class="key">2</span> Normal · <span class="key">3</span> Hard</p>
   <p id="title-card" class="dim"></p>
   <p id="title-start"><span class="key">Space</span> to start</p>
-  <p class="dim">? for all controls</p>
+  <p class="dim"><span class="key">?</span> for how to play and the controls</p>
 </div></div>
 
 <div id="paused" class="screen"><div>
@@ -1570,8 +1587,23 @@ C 75  NN 33a 66a 99a 33b 66b 99b           ; two suits
 </div></div>
 
 <div id="help" class="screen"><div>
-  <h1>CONTROLS</h1>
-  <table>
+  <div class="cols">
+  <div>
+    <h1>HOW TO PLAY</h1>
+    <ul>
+      <li><b>Goal:</b> be the first to hold 14 tiles that make one of the hands on the card (press <span class="key">K</span> to see it). Each hand is a pattern of pairs, pungs (3 alike), kongs (4) and quints (5).</li>
+      <li><b>Tiles:</b> three suits numbered 1 to 9 (Bams, Craks and Dots), four winds, three dragons (Red, Green and Soap, the white dragon that also serves as 0), eight Flowers and eight Jokers.</li>
+      <li><b>The Charleston:</b> before play, everyone passes three tiles right, then across, then left. If all agree, a second round goes left, across, right. Last comes an optional courtesy pass of up to three tiles across. Jokers are never passed; on the last pass of each round you may pass tiles on blind.</li>
+      <li><b>Turns:</b> East discards first. Then each player in turn, going right, draws a tile and discards one.</li>
+      <li><b>Calling:</b> you may take another player's discard to make a pung, kong or quint, which you lay face up (an exposure) before discarding; or take any discard that completes your hand, and call Mahjong. Exposures must fit a hand on the card, and hands marked C (concealed) allow none.</li>
+      <li><b>Jokers</b> stand in for any tile in a group of three or more, never in a single or a pair. On your turn you can swap the real tile for a Joker in anyone's exposure.</li>
+      <li><b>Scoring:</b> each player pays the winner the hand's value; the player who discarded the winning tile pays double. A self-drawn win: everyone pays double. A hand without Jokers counts double. If the wall runs out, nobody pays.</li>
+      <li><b>A match</b> is four games. Turn on the <span class="key">Coach</span> (<span class="key">H</span>) to see your nearest hands and get advice on every move.</li>
+    </ul>
+  </div>
+  <div>
+    <h1>CONTROLS</h1>
+    <table>
     <tr><td class="key">← → / A D</td><td>Move along your rack</td></tr>
     <tr><td class="key">Space / Enter / click</td><td>Choose a tile (choose a chosen tile again to discard it)</td></tr>
     <tr><td class="key">X</td><td>Pass the chosen tiles, or discard</td></tr>
@@ -1581,12 +1613,15 @@ C 75  NN 33a 66a 99a 33b 66b 99b           ; two suits
     <tr><td class="key">O</td><td>Mahjong</td></tr>
     <tr><td class="key">J</td><td>Swap a tile for a Joker in an exposure</td></tr>
     <tr><td class="key">K</td><td>Show the whole card</td></tr>
+    <tr><td class="key">L</td><td>Load your own card (title screen)</td></tr>
     <tr><td class="key">H</td><td>Coach on or off</td></tr>
     <tr><td class="key">Esc / P</td><td>Pause, resume, back to all games</td></tr>
     <tr><td class="key">M</td><td>Sound on or off</td></tr>
     <tr><td class="key">?</td><td>This help</td></tr>
   </table>
-  <p class="dim">Press any key to close</p>
+  </div>
+  </div>
+  <p class="dim" style="text-align:center;margin-top:12px">Press any key to close</p>
 </div></div>
 
 <div id="fullcard" class="screen"><div>
@@ -2326,6 +2361,9 @@ function build() {
 }
 
 function resized() {
+  // Centre the table in the space between the side panels, which differ in width.
+  const shift = Math.round(($('near-panel').offsetWidth - $('table-panel').offsetWidth) / 2);
+  camera.setViewOffset(innerWidth, innerHeight, shift, 0, innerWidth, innerHeight);
   // The frame runs past your rack toward you, to leave room for the prompt bar.
   fitCamera(25, 31, { tilt: 0.92, target: [0, 0, 2.3], margin: 1.0 });
 }
@@ -2813,7 +2851,7 @@ function refreshNear() {
     const away = d.distance === 0 ? 'Mahjong!' : `${d.distance} away`;
     return `<div class="near"><div class="head"><span><b>${escapeHtml(d.hand.name)}</b> · ${d.hand.value}${d.hand.concealed ? ' C' : ''}</span><span>${away}</span></div>
       <div class="tiles">${tiles}</div>${d.hand.note ? `<div class="note dim">${escapeHtml(d.hand.note)}</div>` : ''}</div>`;
-  }).join('') + '<p class="dim" style="font-size:11px;margin:4px 0 0">Faded: still needed · gold edge: a Joker fills it · underlined: exposed.</p>';
+  }).join('') + '<p class="dim legend">Faded: still needed · gold edge: a Joker fills it · underlined: exposed.</p>';
 }
 
 // The Coach: lit when it has something to say that matters.

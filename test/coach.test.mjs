@@ -63,7 +63,7 @@ test('discard advice names a spare tile, and the review catches a costly discard
   assert.deepEqual(Coach.review(g, 0, { type: 'discard', kind: K.N }), { better: false, text: 'Good discard.' });
   const r = Coach.review(g, 0, { type: 'discard', kind: K.B4 });
   assert.equal(r.better, true);
-  assert.match(r.text, /^Keep 4 Bam: it leaves you 2 tiles away instead of 1 tile away/);
+  assert.match(r.text, /^Keep 4 Bam: discarding it would leave you 2 tiles away, but discarding North instead leaves you 1 tile away\./);
 });
 
 test('the Coach suggests a Joker swap when it helps', () => {
@@ -123,4 +123,26 @@ test('the Coach plays at full strength whatever level the bots are at', () => {
   } finally {
     for (const s of [0, 1, 2, 3]) Bot.setLevel(s, null);
   }
+});
+
+test('a "keep" review always says the worse number for the tile to keep', () => {
+  let checked = 0;
+  for (let seed = 1; seed <= 6; seed++) {
+    const g = new Game(card, { random: seeded(seed) });
+    while (g.phase !== 'over') {
+      for (const seat of Bot.waiting(g)) {
+        if (seat === 0 && g.phase === 'play' && g.state.step === 'discard') {
+          g.hand(0).forEach((n, kind) => {
+            if (!n) return;
+            const r = Coach.review(g, 0, { type: 'discard', kind });
+            const m = r && r.text.match(/discarding it would leave you (\d+) tiles? away, but discarding .+? instead leaves you (\d+) tiles? away/);
+            if (m) { checked++; assert.ok(Number(m[1]) > Number(m[2]), r.text); }
+          });
+        }
+        Bot.act(g, seat);
+        if (g.phase === 'over') break;
+      }
+    }
+  }
+  assert.ok(checked > 20, `only ${checked} reviews checked`);
 });

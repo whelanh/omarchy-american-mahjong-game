@@ -184,7 +184,7 @@
     let why;
     if (kind === JOKER) why = 'every other tile matters more, and nobody can claim a Joker';
     else if (d <= before) why = 'none of your nearest hands needs it';
-    else why = `it costs the least: your nearest hand goes from ${away(before)} to ${away(d)}`;
+    else why = `every tile you hold helps a near hand, and this one costs the least (discarding it takes your nearest hand from ${away(before)} to ${away(d)})`;
     return `Discard ${name}: ${why}. Nearest: ${nearestSummary(game, seat)}.`;
   }
 
@@ -206,18 +206,25 @@
       const dMine = bestDistance(game, seat, mine, s.exposures[seat]);
       const dTheirs = bestDistance(game, seat, theirs, s.exposures[seat]);
       const risk = Bot.danger(game, seat);
-      let why;
-      if (dMine > dTheirs) why = `it leaves you ${away(dMine)} instead of ${away(dTheirs)}`;
-      else if (risk[move.kind] > risk[advice.action.kind] + 0.05) why = 'an exposed hand at the table could use it';
-      else why = 'more of your nearest hands use it';
-      return { better: true, text: `Keep ${kindName(move.kind)}: ${why}. ${advice.text}` };
+      // Always say what discarding does, so the sentence cannot be read backwards.
+      const name = kindName(move.kind), alt = kindName(advice.action.kind);
+      let text;
+      if (dMine > dTheirs) {
+        text = `Keep ${name}: discarding it would leave you ${away(dMine)}, but discarding ${alt} instead leaves you ${away(dTheirs)}.`;
+      } else if (risk[move.kind] > risk[advice.action.kind] + 0.05) {
+        text = `Keep ${name}: a player with exposures could use it, and ${alt} is safer to discard.`;
+      } else {
+        text = `Keep ${name}: more of your nearest hands use it than use ${alt}. Discard ${alt} instead.`;
+      }
+      return { better: true, text: `${text} Nearest: ${nearestSummary(game, seat)}.` };
     }
     if (move.type === 'discard' && advice.action.type !== 'discard') return { better: true, text: advice.text };
     if (move.type === 'pass' && advice.action.type === 'pass') {
       const keep = Bot.keepScores(game, seat, game.hand(seat), [], Bot.rank(game, seat, game.hand(seat), []));
       const wanted = move.tiles.filter((k) => keep[k] > 0.34);
       if (!wanted.length) return { better: false, text: 'Good pass.' };
-      return { better: true, text: `Your nearest hands use ${listOf([...new Set(wanted)].map(kindName))}. ${advice.text}` };
+      const keepNames = [...new Set(wanted)].map(kindName);
+      return { better: true, text: `Keep ${listOf(keepNames)}: your nearest hands use ${keepNames.length === 1 ? 'it' : 'them'}. ${advice.text}` };
     }
     if (move.type === 'claim' || move.type === 'pass-claim') {
       const coachClaims = advice.action.type !== 'pass';
