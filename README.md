@@ -63,6 +63,26 @@ C 50  11a 22a 33a 44a 55a 66a 77a shift
 - `shift` lets every number move up or down together ("any run", "any like number"); `shift2` does the same in steps of two, keeping odds odd.
 - Text after `;` is a note shown to the player.
 
+### Making a card from a photo
+
+If you own a printed card, the quickest way to play it is to have an AI assistant that can read images (Claude Code, for one) type it out for you. This works much better than OCR, because it can see which tiles are green, red or dark.
+
+1. Photograph the card flat, in good light, one panel at a time on a dark background if you can (close photos are easiest to read), and keep the photos on your own computer. The card's text is copyrighted: `my-cards/` and `*.jpg` are ignored by git so they stay out of your copy of the repository.
+2. Give the photos to the assistant and ask it to write a `.card` file in `my-cards/`, in the format described above and in [`cards/vibes-2027.card`](cards/vibes-2027.card). Tell it the colour rule: **the first ink colour on a hand is suit `a`, the next is `b`, then `c`; a dragon the same colour as the numbers is a matching dragon; `0` (Soap) and the flowers and winds take no suit letter.** Ask it to write a line of its own for each "-or-" alternative, and for every tile set a hand stands for ("kong 2, 4, 6 or 8", "any wind", "any dragon", "pair any odd number"), since a line can only say one.
+3. Ask it to check the file with the game's own parser: `node -e "console.log(require('./engine/mahjong-engine.js').parseCard(require('fs').readFileSync('my-cards/2026.card','utf8')).hands.length)"` (it names the line that fails).
+4. Proofread it against your card. A misread 3 for an 8 still adds up to 14 tiles, so the game cannot catch it.
+5. Press `L` in the game and open the file.
+
+**Fallback: OCR with no AI.** `tools/card_from_image.py` reads a photo with Tesseract and writes a rough draft. It is much less accurate and needs careful editing by hand.
+
+```
+sudo pacman -S tesseract tesseract-data-eng python-pillow python-numpy   # Omarchy; on Debian/Ubuntu: tesseract-ocr python3-pil python3-numpy
+mkdir -p my-cards
+python3 tools/card_from_image.py ~/Downloads/card.jpg my-cards/2026.card
+```
+
+Give it one photo of the whole card lying flat (a slight tilt is fine), or three photos of the panels, left to right, before the output file. On a test card the single photo read 59 of about 70 hands and the three panel photos only 46, so the single photo is the better first try. It finds the card, straightens it, reads it ten times at different sizes, lets the readings vote, and gives each group a suit from its ink colour. In the file, lines marked `# FIX ME:` could not be read, and lines under `# CHECK` are ones the readings disagreed about. Some of the rest will be wrong while still adding up to 14 tiles, hands that stand for several tile sets are written as just the one printed, and rows may be missing, so count each section against the card.
+
 Jokers fill groups of three or more, never singles or pairs. A hand with no Jokers scores double, except hands that could never use one.
 
 ## The engine

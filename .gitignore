@@ -1,3 +1,7 @@
 node_modules/
 .playwright-cli/
 scratch.html
+__pycache__/
+# your own card photos and cards made from them (copyrighted: keep them out of the repo)
+my-cards/
+*.jpg
