@@ -25,11 +25,12 @@ Or open the Game Vibes menu, choose **Install > Gaming > Game Vibes**, and paste
 A match is four games; the deal passes to the right each game, and your points carry across the match. Choose the bots' level on the title screen: **Easy**, **Normal** (the default, about as strong as a club player) or **Hard** (full strength). A match in progress is saved, so you can leave and come back.
 
 - `←` `→`: move along your rack · `Space`, `Enter` or click: choose a tile
-- `X`: pass the chosen tiles in the Charleston, or discard (choosing a chosen tile again also discards it)
+- `X` or the Discard button: pass the chosen tiles in the Charleston, or discard the chosen tile. Choosing a chosen tile again puts it back, so a click never discards by itself.
 - `B`: blind pass (on the last pass of each Charleston): the tiles you have chosen, plus the rest passed on unseen
 - `Y` / `N`: a second Charleston or not; `N` also lets a discard go
-- `C`, or `3` `4` `5`: call the discard for a pung, kong or quint · `O`: Mahjong
+- `C`, or `3` `4` `5`: call the discard for a pung, kong or quint · `O`: Mahjong. With the Coach on, each call button shows what the call does to your nearest hand, counted as the panel counts ("5 → 8 away").
 - `J`: swap a tile from your hand for a Joker in any exposure
+- `U` or `Backspace`: Back, which takes back your last move (press again for the one before). The other players then replay exactly as before, so only what you change changes.
 - `K`: the whole card · `H`: Coach on or off
 - `Esc` / `P`: pause · `Q` (paused): back to Game Vibes (or the previous page in a browser) · `M`: sound · `?`: help
 - `L` (on the title screen): load your own card

@@ -1446,6 +1446,54 @@ C 75  NN 33a 66a 99a 33b 66b 99b           ; two suits
     }
   }
 
+  // ---------------------------------------------------------- call preview
+  // What calling the discard on the table for a group of `count` would do,
+  // counted the way the nearest-hands panel counts: { count, jokers, now,
+  // after, lost }. now and after are tiles away (Infinity: no hand left);
+  // lost lists the panel's hands (as shown now) that the exposure would
+  // rule out, each with why: { hand, why }. Null if the seat cannot make
+  // that group.
+  function callPreview(game, seat, count) {
+    const s = game.state;
+    if (!s.lastDiscard) return null;
+    const kind = s.lastDiscard.kind;
+    const h = game.hand(seat), exps = s.exposures[seat];
+    if (count < 3 || kind === JOKER || h[kind] + h[JOKER] < count - 1) return null;
+    const jokers = Math.max(0, count - 1 - h[kind]);
+    const h2 = h.slice();
+    h2[kind] -= count - 1 - jokers;
+    h2[JOKER] -= jokers;
+    const exps2 = exps.concat([{ kind, count, jokers }]);
+    const unseen = game.unseen(seat);
+    const before = E.rankHands(game.card, h, exps, { unseen, limit: 3 });
+    const afterAll = E.rankHands(game.card, h2, exps2, { unseen });
+    const still = new Set(afterAll.map((r) => r.hand.id));
+    const lost = before.filter((r) => !still.has(r.hand.id))
+      .map((r) => ({ hand: r.hand, why: ruledOutWhy(r.target, kind, count, exps) }));
+    return { count, jokers, now: before.length ? before[0].distance : Infinity,
+      after: afterAll.length ? afterAll[0].distance : Infinity, lost };
+  }
+
+  const NUMBER_WORDS = { 3: 'three', 4: 'four', 5: 'five', 6: 'six' };
+  // Why an exposure of `count` tiles of `kind` does not fit a panel hand.
+  function ruledOutWhy(target, kind, count, exposures) {
+    if (target.hand.concealed) return 'a concealed hand, so no calls';
+    const sizes = target.groups.filter((g) => g.kind === kind).map((g) => g.count);
+    const name = kindName(kind);
+    if (!sizes.length) return `it has no ${name}`;
+    const open = sizes.filter((n) => n === count).length -
+      exposures.filter((e) => e.kind === kind && e.count === count).length;
+    if (sizes.includes(count) && open <= 0) return `its ${G.groupName(count)} of ${name} is already exposed`;
+    if (!sizes.includes(count)) {
+      const as = [...new Set(sizes)].map((n) => (n < 3 ? `a ${G.groupName(n)}` : `a ${G.groupName(n)} of ${NUMBER_WORDS[n] || n}`));
+      return `it needs ${name} as ${listOf(as)}, not a ${G.groupName(count)}`;
+    }
+    return 'it cannot take this exposure with your others';
+  }
+
+  // "rules out 13579 #18 (a concealed hand, so no calls) and ..."
+  const lostText = (lost) => `rules out ${listOf(lost.map((l) => `${l.hand.name} (${l.why})`))}`;
+
   function adviseClaim(game, seat) {
     const s = game.state;
     const kind = s.lastDiscard.kind;
@@ -1469,7 +1517,14 @@ C 75  NN 33a 66a 99a 33b 66b 99b           ; two suits
     let why = 'none of your nearest hands needs it';
     if (kind === JOKER) why = 'a discarded Joker cannot be claimed';
     else if (s.dead[seat]) why = 'your hand is dead';
-    else if (h[kind] + h[JOKER] >= 2) why = 'exposing it would not bring you closer, and would tell the table what you are making';
+    else if (h[kind] + h[JOKER] >= 2) {
+      why = 'exposing it would not bring you closer, and would tell the table what you are making';
+      const p = callPreview(game, seat, 3);
+      if (p && p.after > p.now) {
+        why = `a pung would take you from ${away(p.now)} to ${p.after === Infinity ? 'no hand at all' : away(p.after)}`;
+        if (p.lost.length) why += `: it ${lostText(p.lost)}`;
+      }
+    }
     return { action: { type: 'pass' }, text: `Let ${from}'s ${kindName(kind)} go: ${why}.` };
   }
 
@@ -1574,7 +1629,7 @@ C 75  NN 33a 66a 99a 33b 66b 99b           ; two suits
     return { better: false, text: advice.text };
   }
 
-  return { seatWind, targetDetail, missingText, nearestHands, advise, review, WIND_NAMES };
+  return { seatWind, targetDetail, missingText, nearestHands, callPreview, advise, review, WIND_NAMES };
 });
 </script>
 <!-- END engine/mahjong-coach.js -->
@@ -1653,13 +1708,14 @@ C 75  NN 33a 66a 99a 33b 66b 99b           ; two suits
     <h1>CONTROLS</h1>
     <table>
     <tr><td class="key">← → / A D</td><td>Move along your rack</td></tr>
-    <tr><td class="key">Space / Enter / click</td><td>Choose a tile (choose a chosen tile again to discard it)</td></tr>
-    <tr><td class="key">X</td><td>Pass the chosen tiles, or discard</td></tr>
+    <tr><td class="key">Space / Enter / click</td><td>Choose a tile (again to put it back)</td></tr>
+    <tr><td class="key">X</td><td>Pass the chosen tiles, or discard the chosen tile</td></tr>
     <tr><td class="key">B</td><td>Blind pass: pass the chosen tiles and the rest unseen</td></tr>
     <tr><td class="key">Y / N</td><td>Second Charleston yes or no; N also lets a discard go</td></tr>
     <tr><td class="key">C · 3 4 5</td><td>Call the discard (for a pung, kong or quint)</td></tr>
     <tr><td class="key">O</td><td>Mahjong</td></tr>
     <tr><td class="key">J</td><td>Swap a tile for a Joker in an exposure</td></tr>
+    <tr><td class="key">U / Backspace</td><td>Back: take back your last move (again for the one before)</td></tr>
     <tr><td class="key">K</td><td>Show the whole card</td></tr>
     <tr><td class="key">L</td><td>Load your own card (title screen)</td></tr>
     <tr><td class="key">H</td><td>Coach on or off</td></tr>
@@ -1711,7 +1767,7 @@ C 75  NN 33a 66a 99a 33b 66b 99b           ; two suits
   <p id="sc-sub" class="dim"></p>
   <div class="tiles" id="sc-tiles"></div>
   <table id="score-table"><thead><tr><th></th><th>This game</th><th>Match</th></tr></thead><tbody id="sc-body"></tbody></table>
-  <p style="margin-top:16px"><button class="ui primary" id="sc-next">Next game · Space</button></p>
+  <p style="margin-top:16px"><button class="ui" id="sc-back">Back · U</button> <button class="ui primary" id="sc-next">Next game · Space</button></p>
 </div></div>
 
 <script type="module">
@@ -1859,7 +1915,7 @@ const ACTIONS = {
   left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'], up: ['ArrowUp'], down: ['ArrowDown'],
   action: ['Space', 'Enter'], pause: ['Escape', 'KeyP'], leave: ['KeyQ'], mute: ['KeyM'], help: ['Slash'],
   send: ['KeyX'], blind: ['KeyB'], yes: ['KeyY'], no: ['KeyN'], call: ['KeyC'], mahjong: ['KeyO'],
-  swap: ['KeyJ'], card: ['KeyK'], coach: ['KeyH'],
+  swap: ['KeyJ'], card: ['KeyK'], coach: ['KeyH'], back: ['KeyU', 'Backspace'],
   size3: ['Digit3'], size4: ['Digit4'], size5: ['Digit5'], size6: ['Digit6'],
 };
 const _held = new Set(), _pressed = new Set(), _stepPressed = new Set();
@@ -2405,6 +2461,7 @@ function build() {
   renderFullCard();
   $('game-count').textContent = GAMES_PER_MATCH;
   $('sc-next').addEventListener('click', () => ui.push(nextGame));
+  $('sc-back').addEventListener('click', () => ui.push(humanBack));
   $('bulb').addEventListener('click', () => { tipPinned = !tipPinned; refreshCoach(); });
   $('bulb').addEventListener('mouseenter', () => { tipHover = true; refreshCoach(); });
   $('bulb').addEventListener('mouseleave', () => { tipHover = false; refreshCoach(); });
@@ -2456,6 +2513,7 @@ function reset() {
     say(`Game 1: ${NAMES[game.state.dealer]} ${game.state.dealer === HUMAN ? 'are' : 'is'} East and deal${game.state.dealer === HUMAN ? '' : 's'}.`);
   }
   forceNew = false;
+  undoStack = [];
   applyLevel();
   score = match.totals[HUMAN];
   botWait = 0.6;
@@ -2479,6 +2537,7 @@ function nextGame() {
     });
   }
   match.number++;
+  undoStack = [];
   clearTable();
   game = dealGame();
   say(`Game ${match.number}: ${NAMES[game.state.dealer]} ${game.state.dealer === HUMAN ? 'are' : 'is'} East and deal${game.state.dealer === HUMAN ? '' : 's'}.`);
@@ -2489,6 +2548,35 @@ function nextGame() {
   refreshAll();
 }
 const signed = n => (n > 0 ? `+${n}` : String(n));
+
+// ------------------------------------------------------------------ Back
+// Before each choice the player makes (a pass, a vote, a call or letting a
+// discard go, a discard, a Joker swap, Mahjong), keep a copy of the whole
+// table. Back puts the latest copy back. The bots then play just as they did,
+// since their choices and the wall come from the game state; only what the
+// player does differently changes the game. Copies last for the current game.
+const UNDO_LIMIT = 60;
+let undoStack = [];
+const snapshot = () => JSON.stringify({ game: game.state, match, log, cursor });
+function humanBack() {
+  if (!undoStack.length) return warnUser('There is no move of yours to take back in this game.');
+  const snap = JSON.parse(undoStack.pop());
+  clearTable();
+  game = new G.Game(CARD, snap.game);
+  match = snap.match;
+  score = match.totals[HUMAN];
+  log = snap.log;
+  warn = '';
+  $('scorecard').classList.remove('show');
+  spawnAt = null;
+  sync(true);
+  cursor = Math.min(snap.cursor, Math.max(0, view.hand.length - 1));
+  say('You took back your last move.');
+  noise(0.06, 0.12, 900);
+  botWait = 0.8;
+  saveGame();
+  refreshAll();
+}
 
 // ------------------------------------------------------- the player's moves
 const humanCanPick = () => {
@@ -2508,8 +2596,7 @@ function toggleStage(tile) {
   const s = game.state;
   if (!humanCanPick() || !tile) return;
   if (s.phase === 'play') {
-    if (staged.has(tile)) return humanDiscard(tile.kind);
-    staged = new Set([tile]);
+    staged = staged.has(tile) ? new Set() : new Set([tile]);
   } else if (staged.has(tile)) staged.delete(tile);
   else if (tile.kind === JOKER) return warnUser('Jokers may not be passed.');
   else if (staged.size >= maxStage()) return warnUser(`You have already chosen ${maxStage()}. Choose one again to put it back.`);
@@ -2518,8 +2605,14 @@ function toggleStage(tile) {
   changed();
 }
 
-function attempt(fn) {
-  try { const ev = fn(); warn = ''; onEvents(ev); return true; }
+// undoable: the move is one of the player's own choices, so Back can take it back.
+function attempt(fn, undoable = false) {
+  const before = undoable ? snapshot() : null;
+  try {
+    const ev = fn();
+    if (before) { undoStack.push(before); if (undoStack.length > UNDO_LIMIT) undoStack.shift(); }
+    warn = ''; onEvents(ev); return true;
+  }
   catch (error) {
     if (error instanceof G.RuleError) { warnUser(error.message); return false; }
     throw error;
@@ -2529,11 +2622,11 @@ function warnUser(text) { warn = text; noise(0.08, 0.15, 500); refreshPrompt(); 
 
 function humanPass(blindRest = false) {
   const s = game.state, kinds = stagedKinds();
-  if (s.phase === 'courtesy') return attempt(() => game.courtesy(HUMAN, kinds)) && afterHumanPass();
+  if (s.phase === 'courtesy') return attempt(() => game.courtesy(HUMAN, kinds), true) && afterHumanPass();
   const blind = blindRest ? 3 - kinds.length : 0;
   if (!blindRest && kinds.length !== 3) return warnUser(`Choose three tiles to pass (${kinds.length} chosen).`);
   leaveTo = passTarget(G.CHARLESTON[s.stage].dir);
-  attempt(() => game.pass(HUMAN, kinds, blind)) && afterHumanPass();
+  attempt(() => game.pass(HUMAN, kinds, blind), true) && afterHumanPass();
 }
 function afterHumanPass() { changed(); }   // the chosen tiles stay raised until the pass goes round
 function humanDiscard(kind) {
@@ -2543,25 +2636,42 @@ function humanDiscard(kind) {
     kind = t.kind;
   }
   staged = new Set();
-  attempt(() => game.discard(HUMAN, kind));
+  attempt(() => game.discard(HUMAN, kind), true);
 }
 function humanClaim(size) {
   const o = claimOptions();
   if (!o) return;
-  if (size === 'mahjong') return o.mahjong ? attempt(() => game.claim(HUMAN, { type: 'mahjong' })) : warnUser(`A ${tileName(game.state.lastDiscard.kind)} does not complete a hand on the card for you.`);
+  if (size === 'mahjong') return o.mahjong ? attempt(() => game.claim(HUMAN, { type: 'mahjong' }), true) : warnUser(`A ${tileName(game.state.lastDiscard.kind)} does not complete a hand on the card for you.`);
   if (!o.sizes.length) return warnUser(`No hand on the card lets you call ${tileName(game.state.lastDiscard.kind)} now.`);
   if (size === undefined) {
     const advice = Coach.advise(game, HUMAN);
-    size = advice?.action.type === 'expose' && o.sizes.includes(advice.action.count) ? advice.action.count : o.sizes[0];
+    size = advice?.action.type === 'expose' && o.sizes.includes(advice.action.count) ? advice.action.count : bestCallSize(o);
   }
-  attempt(() => game.claim(HUMAN, { type: 'expose', count: size }));
+  attempt(() => game.claim(HUMAN, { type: 'expose', count: size }), true);
 }
 function humanSwap() {
   const swaps = game.swapsFor(HUMAN);
   if (!swaps.length) return warnUser('No exposure has a Joker you can swap for: you need the tile it stands for.');
   const at = view.hand[cursor];
   const sw = swaps.find(x => x.kind === at?.kind) ?? swaps[0];
-  attempt(() => game.swapJoker(HUMAN, sw.owner, sw.index));
+  attempt(() => game.swapJoker(HUMAN, sw.owner, sw.index), true);
+}
+
+// Of the sizes on offer, the one that leaves the player nearest Mahjong.
+function bestCallSize(o) {
+  let best = o.sizes[0], bestAfter = Infinity;
+  for (const n of o.sizes) {
+    const after = Coach.callPreview(game, HUMAN, n)?.after ?? Infinity;
+    if (after < bestAfter) { best = n; bestAfter = after; }
+  }
+  return best;
+}
+// "5 → 8 away", as the nearest-hands panel would count it after the call.
+function callPreviewText(n) {
+  const p = Coach.callPreview(game, HUMAN, n);
+  if (!p) return '';
+  const fmt = d => (d === Infinity ? 'no hand' : d === 0 ? 'Mahjong' : String(d));
+  return `${fmt(p.now)} → ${fmt(p.after)}${p.after === 0 || p.after === Infinity ? '' : ' away'}`;
 }
 
 // What the player may claim from the discard on the table, or null.
@@ -2616,7 +2726,7 @@ function onEvents(events) {
         botWait = Math.max(botWait, e.seat === HUMAN ? 0.5 : 1.0);
         break;
       case 'expose':
-        say(`${NAMES[e.seat]} ${e.seat === HUMAN ? 'call' : 'calls'} ${NAMES[e.from]}'s ${tileName(e.kind)} for a ${G.groupName(e.count)}${e.jokers ? ` with ${e.jokers} Joker${e.jokers > 1 ? 's' : ''}` : ''}.`);
+        say(`${NAMES[e.seat]} ${e.seat === HUMAN ? 'call' : 'calls'} ${e.from === HUMAN ? 'your' : `${NAMES[e.from]}'s`} ${tileName(e.kind)} for a ${G.groupName(e.count)}${e.jokers ? ` with ${e.jokers} Joker${e.jokers > 1 ? 's' : ''}` : ''}.`);
         sound(523, 0.1, 'triangle', 523, 0.1); setTimeout(() => sound(784, 0.14, 'triangle', 784, 0.1), 90);
         botWait = 1.1;
         break;
@@ -2670,11 +2780,13 @@ function update(dt) {
   for (const fn of ui.splice(0)) fn();
   if ($('scorecard').classList.contains('show')) {
     if (wasPressed('action')) nextGame();
+    else if (wasPressed('back') && undoStack.length) humanBack();
     return;
   }
   if (wasPressed('card')) { $('fullcard').classList.toggle('show'); return; }
   if ($('fullcard').classList.contains('show')) return;
   if (wasPressed('coach')) { coachOn = !coachOn; saved.set('coach', coachOn); changed(); }
+  if (wasPressed('back')) { humanBack(); return; }
   const s = game.state;
   if (s.phase === 'over') return;
 
@@ -2701,7 +2813,7 @@ function update(dt) {
       }
       break;
     case 'vote':
-      if (s.votes[HUMAN] === null && (wasPressed('yes') || wasPressed('no'))) attempt(() => game.vote(HUMAN, wasPressed('yes')));
+      if (s.votes[HUMAN] === null && (wasPressed('yes') || wasPressed('no'))) attempt(() => game.vote(HUMAN, wasPressed('yes')), true);
       break;
     case 'courtesy':
       if (!s.picks[HUMAN] && wasPressed('send')) humanPass(false);
@@ -2712,14 +2824,14 @@ function update(dt) {
         if (wasPressed('mahjong')) humanClaim('mahjong');
         else if (wasPressed('call')) humanClaim();
         else for (const n of [3, 4, 5, 6]) if (wasPressed(`size${n}`)) humanClaim(n);
-        if (wasPressed('no') && game.state.phase === 'claim' && game.state.claims[HUMAN] === null) attempt(() => game.passClaim(HUMAN));
+        if (wasPressed('no') && game.state.phase === 'claim' && game.state.claims[HUMAN] === null) attempt(() => game.passClaim(HUMAN), true);
       }
       break;
     }
     case 'play':
       if (s.turn === HUMAN && s.step === 'discard') {
         if (wasPressed('send')) humanDiscard();
-        else if (wasPressed('mahjong')) attempt(() => game.declareMahjong(HUMAN));
+        else if (wasPressed('mahjong')) attempt(() => game.declareMahjong(HUMAN), true);
         else if (wasPressed('swap')) humanSwap();
       }
       break;
@@ -2814,8 +2926,8 @@ function refreshPrompt() {
     if (s.votes[HUMAN] !== null) text = 'Waiting for the others to vote…';
     else {
       text = 'First Charleston done. Play a second Charleston? Anyone can say no.';
-      b('Yes', 'Y', () => attempt(() => game.vote(HUMAN, true)), { primary: true });
-      b('No', 'N', () => attempt(() => game.vote(HUMAN, false)));
+      b('Yes', 'Y', () => attempt(() => game.vote(HUMAN, true), true), { primary: true });
+      b('No', 'N', () => attempt(() => game.vote(HUMAN, false), true));
     }
   } else if (s.phase === 'courtesy') {
     if (s.picks[HUMAN]) text = 'Courtesy pass: waiting for Mina…';
@@ -2828,21 +2940,27 @@ function refreshPrompt() {
     if (o) {
       text = `${NAMES[d.by]} discarded ${tileName(d.kind)}. Call it?`;
       if (o.mahjong) b('Mahjong!', 'O', () => humanClaim('mahjong'), { primary: true });
-      for (const n of o.sizes) b(`Call for a ${G.groupName(n)}`, String(n), () => humanClaim(n), { primary: !o.mahjong && n === o.sizes[0] });
-      b('Let it go', 'N', () => attempt(() => game.passClaim(HUMAN)));
+      const adv = coachOn ? coachAdvice().advice : null;
+      const pick = adv ? (adv.action.type === 'expose' ? adv.action.count : 'pass') : o.sizes[0];
+      for (const n of o.sizes) {
+        const preview = coachOn ? callPreviewText(n) : '';
+        b(`Call for a ${G.groupName(n)}${preview ? ` (${preview})` : ''}`, String(n), () => humanClaim(n), { primary: !o.mahjong && n === pick });
+      }
+      b('Let it go', 'N', () => attempt(() => game.passClaim(HUMAN), true), { primary: !o.mahjong && pick === 'pass' });
     } else text = `${NAMES[d.by]} ${d.by === HUMAN ? 'discard' : 'discards'} ${tileName(d.kind)}.`;
   } else if (s.phase === 'play') {
     if (s.turn === HUMAN && s.step === 'discard') {
       const t = view.hand.find(x => staged.has(x)) ?? view.hand[cursor];
-      text = s.dead[HUMAN] ? 'Your hand is dead: keep discarding until the game ends.' : 'Your turn: choose a tile to discard.';
+      text = s.dead[HUMAN] ? 'Your hand is dead: keep discarding until the game ends.' : 'Your turn: choose a tile, then press X or Discard.';
       b(`Discard ${t ? tileName(t.kind) : ''}`, 'X', () => humanDiscard(), { primary: true });
-      if (!s.dead[HUMAN]) b('Mahjong', 'O', () => attempt(() => game.declareMahjong(HUMAN)), { disabled: !E.mahjongTarget(CARD, game.hand(HUMAN), s.exposures[HUMAN]) });
+      if (!s.dead[HUMAN]) b('Mahjong', 'O', () => attempt(() => game.declareMahjong(HUMAN), true), { disabled: !E.mahjongTarget(CARD, game.hand(HUMAN), s.exposures[HUMAN]) });
       if (game.swapsFor(HUMAN).length) b('Swap for Joker', 'J', humanSwap);
     } else if (s.turn === HUMAN) text = 'Your turn: drawing…';
     else text = `${NAMES[s.turn]}'s turn.`;
   } else if (s.phase === 'over') {
     text = s.result.winner === null ? 'Wall game.' : `${NAMES[s.result.winner]} went Mahjong.`;
   }
+  b('Back', 'U', humanBack, { disabled: !undoStack.length });
   b('Card', 'K', () => $('fullcard').classList.toggle('show'));
   b(coachOn ? 'Coach on' : 'Coach off', 'H', () => { coachOn = !coachOn; saved.set('coach', coachOn); changed(); }, { on: coachOn });
   const p = $('prompt');
@@ -3086,6 +3204,7 @@ function showScorecard() {
     const p = r.payments[i], cls = p > 0 ? 'pos' : p < 0 ? 'neg' : '';
     return `<tr><td>${NAMES[i]}</td><td class="${cls}">${signed(p)}</td><td>${signed(match.totals[i])}</td></tr>`;
   }).join('');
+  $('sc-back').style.display = undoStack.length ? '' : 'none';
   $('sc-next').textContent = match.number >= GAMES_PER_MATCH ? 'Finish the match · Space' : 'Next game · Space';
   $('scorecard').classList.add('show');
 }

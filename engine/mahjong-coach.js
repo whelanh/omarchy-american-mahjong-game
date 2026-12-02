@@ -130,6 +130,54 @@
     }
   }
 
+  // ---------------------------------------------------------- call preview
+  // What calling the discard on the table for a group of `count` would do,
+  // counted the way the nearest-hands panel counts: { count, jokers, now,
+  // after, lost }. now and after are tiles away (Infinity: no hand left);
+  // lost lists the panel's hands (as shown now) that the exposure would
+  // rule out, each with why: { hand, why }. Null if the seat cannot make
+  // that group.
+  function callPreview(game, seat, count) {
+    const s = game.state;
+    if (!s.lastDiscard) return null;
+    const kind = s.lastDiscard.kind;
+    const h = game.hand(seat), exps = s.exposures[seat];
+    if (count < 3 || kind === JOKER || h[kind] + h[JOKER] < count - 1) return null;
+    const jokers = Math.max(0, count - 1 - h[kind]);
+    const h2 = h.slice();
+    h2[kind] -= count - 1 - jokers;
+    h2[JOKER] -= jokers;
+    const exps2 = exps.concat([{ kind, count, jokers }]);
+    const unseen = game.unseen(seat);
+    const before = E.rankHands(game.card, h, exps, { unseen, limit: 3 });
+    const afterAll = E.rankHands(game.card, h2, exps2, { unseen });
+    const still = new Set(afterAll.map((r) => r.hand.id));
+    const lost = before.filter((r) => !still.has(r.hand.id))
+      .map((r) => ({ hand: r.hand, why: ruledOutWhy(r.target, kind, count, exps) }));
+    return { count, jokers, now: before.length ? before[0].distance : Infinity,
+      after: afterAll.length ? afterAll[0].distance : Infinity, lost };
+  }
+
+  const NUMBER_WORDS = { 3: 'three', 4: 'four', 5: 'five', 6: 'six' };
+  // Why an exposure of `count` tiles of `kind` does not fit a panel hand.
+  function ruledOutWhy(target, kind, count, exposures) {
+    if (target.hand.concealed) return 'a concealed hand, so no calls';
+    const sizes = target.groups.filter((g) => g.kind === kind).map((g) => g.count);
+    const name = kindName(kind);
+    if (!sizes.length) return `it has no ${name}`;
+    const open = sizes.filter((n) => n === count).length -
+      exposures.filter((e) => e.kind === kind && e.count === count).length;
+    if (sizes.includes(count) && open <= 0) return `its ${G.groupName(count)} of ${name} is already exposed`;
+    if (!sizes.includes(count)) {
+      const as = [...new Set(sizes)].map((n) => (n < 3 ? `a ${G.groupName(n)}` : `a ${G.groupName(n)} of ${NUMBER_WORDS[n] || n}`));
+      return `it needs ${name} as ${listOf(as)}, not a ${G.groupName(count)}`;
+    }
+    return 'it cannot take this exposure with your others';
+  }
+
+  // "rules out 13579 #18 (a concealed hand, so no calls) and ..."
+  const lostText = (lost) => `rules out ${listOf(lost.map((l) => `${l.hand.name} (${l.why})`))}`;
+
   function adviseClaim(game, seat) {
     const s = game.state;
     const kind = s.lastDiscard.kind;
@@ -153,7 +201,14 @@
     let why = 'none of your nearest hands needs it';
     if (kind === JOKER) why = 'a discarded Joker cannot be claimed';
     else if (s.dead[seat]) why = 'your hand is dead';
-    else if (h[kind] + h[JOKER] >= 2) why = 'exposing it would not bring you closer, and would tell the table what you are making';
+    else if (h[kind] + h[JOKER] >= 2) {
+      why = 'exposing it would not bring you closer, and would tell the table what you are making';
+      const p = callPreview(game, seat, 3);
+      if (p && p.after > p.now) {
+        why = `a pung would take you from ${away(p.now)} to ${p.after === Infinity ? 'no hand at all' : away(p.after)}`;
+        if (p.lost.length) why += `: it ${lostText(p.lost)}`;
+      }
+    }
     return { action: { type: 'pass' }, text: `Let ${from}'s ${kindName(kind)} go: ${why}.` };
   }
 
@@ -258,5 +313,5 @@
     return { better: false, text: advice.text };
   }
 
-  return { seatWind, targetDetail, missingText, nearestHands, advise, review, WIND_NAMES };
+  return { seatWind, targetDetail, missingText, nearestHands, callPreview, advise, review, WIND_NAMES };
 });

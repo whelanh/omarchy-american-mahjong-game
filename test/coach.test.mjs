@@ -152,3 +152,49 @@ test('discard reviews only name hands in the panel, and their numbers point the 
   }
   assert.ok(checked > 20, `only ${checked} reviews checked`);
 });
+
+// A small made-up card for the call preview: six Flowers as one group, one
+// pung of Flowers, two pungs of Flowers, and a concealed hand.
+const previewCard = E.parseCard(`[Test]
+X 30  FFFFFF 2222a 3333b
+X 25  FFF 2222a 333b 9999c
+X 25  FFF 777a FFF 2222b 5c
+C 40  FF 22a 33a 444a 555a 66a
+`);
+function claimGame(spec, exposures, discard) {
+  const g = new Game(previewCard, { random: seeded(3) });
+  Object.assign(g.state, {
+    phase: 'play', turn: 1, step: 'discard', drewThisTurn: true, floor: [], wall: tiles('N E W S'),
+    hands: [hand(spec), hand(`${discard} N E W S N E W S N E W`), hand('D1x13'), hand('D2x13')],
+    exposures: [exposures, [], [], []],
+  });
+  g.discard(1, K[discard]);
+  return g;
+}
+
+test('the call preview counts as the panel does and names the hands a call rules out', () => {
+  // Building six Flowers: a pung of Flowers cannot become part of them.
+  let g = claimGame('F F J B2x4 C3x4 D9', [], 'F');
+  let p = Coach.callPreview(g, 0, 3);
+  const panel = Coach.nearestHands(g, 0);
+  assert.equal(p.now, panel[0].distance);
+  const six = p.lost.find((l) => l.hand.text.startsWith('FFFFFF'));
+  assert.ok(six, 'the six-Flower hand is ruled out');
+  assert.equal(six.why, 'it needs Flower as a sextet of six, not a pung');
+  const hidden = p.lost.find((l) => l.hand.concealed);
+  if (hidden) assert.equal(hidden.why, 'a concealed hand, so no calls');
+
+  // One pung of Flowers exposed already: a second rules out the one-pung hand.
+  g = claimGame('F J B2x4 C3x3 D9', [{ kind: K.F, count: 3, jokers: 0 }], 'F');
+  p = Coach.callPreview(g, 0, 3);
+  assert.deepEqual([p.now, p.after, p.jokers], [2, 4, 1]);
+  assert.deepEqual(p.lost.map((l) => [l.hand.text, l.why]), [['FFF 2222a 333b 9999c', 'its pung of Flower is already exposed']]);
+  const a = Coach.advise(g, 0);
+  assert.equal(a.action.type, 'pass');
+  assert.match(a.text, /a pung would take you from 2 tiles away to 4 tiles away: it rules out Test #2 \(its pung of Flower is already exposed\)/);
+
+  // After the call, the panel shows what the preview promised.
+  g.claim(0, { type: 'expose', count: 3 });
+  for (const seat of [2, 3]) g.passClaim(seat);
+  assert.equal(Coach.nearestHands(g, 0)[0].distance, 4);
+});
